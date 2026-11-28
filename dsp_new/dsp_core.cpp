@@ -54,14 +54,15 @@ constexpr double kCGain[16] = {
 
 // Generated tables (computed once from math formulas).
 struct GeneratedTables {
-    double frac_sinc[2][8];      // 8-tap Hamming-windowed sinc for 1/3 and 2/3 sample delay
+    double frac_sinc[3][8];      // 8-tap Hamming-windowed sinc for F=0 (1/12, dual-mode), F=1 (1/3), F=2 (2/3)
     int8_t stochastic_cb[1084];  // Ternary sparse {-1, 0, +1} codebook (~75% zeros)
 
     GeneratedTables() {
-        // 8-tap Hamming-windowed sinc fractional-delay filters for F=1 (1/3) and F=2 (2/3).
+        // 8-tap Hamming-windowed sinc fractional-delay filters for F=0 (1/12), F=1 (1/3), F=2 (2/3).
         // sample_pitch walks backwards from pos+4, so k=4 is lag T and k=3 is lag T+1.
-        for (int f = 0; f < 2; ++f) {
-            double delay = (f + 1) / 3.0;
+        constexpr double kDelays[3] = {1.0 / 12.0, 1.0 / 3.0, 2.0 / 3.0};
+        for (int f = 0; f < 3; ++f) {
+            double delay = kDelays[f];
             double sum = 0.0;
             for (int k = 0; k < 8; ++k) {
                 double t = (k - 4) + delay;
@@ -349,10 +350,10 @@ void DspCore::decode_pitch(int pitch_idx, int sf) {
 }
 
 double DspCore::sample_pitch(int pos, int frac, int s, int pcount) {
-    if (frac == 0) {
+    if (!dual_mode_ && frac == 0) {
         pitch_buf_[s] = (pcount < 0) ? pitch_buf_[-pcount - 1] : ltp_hist_[pos];
     } else {
-        const double* filt = tables().frac_sinc[frac - 1];
+        const double* filt = tables().frac_sinc[frac];
         int fpos = pos + 4;
         if (fpos >= kLtpHistorySize) fpos -= kLtpHistorySize;
         int fcount = pcount + 5;
