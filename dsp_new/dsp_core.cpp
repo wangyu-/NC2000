@@ -248,12 +248,11 @@ int DspCore::unpack_and_decode_frame(std::vector<float>& out,
     frame[16] = static_cast<uint8_t>(((p[13] >> 4) & 0x0F) | (((p[13] >> 8) & 0x03) << 4) | ((p[14] & 0x03) << 6));
     frame[17] = static_cast<uint8_t>(((p[14] >> 2) & 0x3F) | (((p[14] >> 8) & 0x03) << 6));
 
-    return decode_celp_frame(frame, mode_bits, short_frame, out, trim_start, trim_end);
+    return decode_celp_frame(frame, short_frame, out, trim_start, trim_end);
 }
 
-int DspCore::decode_celp_frame(const uint8_t frame[18], uint8_t mode_bits,
-                               bool short_frame, std::vector<float>& out,
-                               int trim_start, int trim_end) {
+int DspCore::decode_celp_frame(const uint8_t frame[18], bool short_frame,
+                               std::vector<float>& out, int trim_start, int trim_end) {
     subframe_size_ = short_frame ? 40 : 60;
     const int frame_len = subframe_size_ * 4;
     if (trim_end < 0 || trim_end > frame_len) {
@@ -266,11 +265,11 @@ int DspCore::decode_celp_frame(const uint8_t frame[18], uint8_t mode_bits,
 
     BitReader br(frame);
 
-    // Unpack 10 scalar-quantized LSP indices (bits 4..7 of byte 0 sit between LSP1 bit 0 and LSP1 bits 1..3)
+    // Unpack 10 scalar-quantized LSP indices (bits 4..7 of byte 0 carry 4-bit subframe mode_bits)
     int lsp_idx[kOrder];
     lsp_idx[0] = br.read(3);
     int lsp1_lo = br.read(1);
-    (void)br.read(4);  // 4-bit header nibble (mode_bits already extracted)
+    uint8_t mode_bits = static_cast<uint8_t>(br.read(4));
     lsp_idx[1] = lsp1_lo | (br.read(3) << 1);
     lsp_idx[2] = br.read(4);
     lsp_idx[3] = br.read(4);

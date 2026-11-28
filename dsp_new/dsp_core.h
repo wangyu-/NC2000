@@ -38,9 +38,8 @@ public:
 
 private:
     int unpack_and_decode_frame(std::vector<float>& out, int trim_start, int trim_end);
-    int decode_celp_frame(const uint8_t frame[18], uint8_t mode_bits,
-                          bool short_frame, std::vector<float>& out,
-                          int trim_start, int trim_end);
+    int decode_celp_frame(const uint8_t frame[18], bool short_frame,
+                          std::vector<float>& out, int trim_start, int trim_end);
     void synthesize_subframe(int sf, int pitch_idx, int fixpos, int grid,
                              int pitch_gidx, int inno_gidx, int sign0, int sign1,
                              bool two_pulse_mode, std::vector<float>& out,
