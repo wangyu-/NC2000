@@ -1,15 +1,11 @@
-﻿// Clean-room Sunplus SPDS104A S480 / CELP & PCM audio synthesis core.
+﻿// Clean-room Sunplus SPDS104A S480 / CELP audio synthesis core.
 // Pure signal-processing module with zero emulator or I/O dependencies.
 
 #include "dsp_core.h"
-#include "state.h"
 
-#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-
-extern nc2k_states_t nc2k_states;
 
 namespace {
 
@@ -165,7 +161,6 @@ private:
 
 DspCore::DspCore()
     : dual_mode_(false),
-      volume_q8_(nc2k_states.dsp_state.volume_q8),
       log_level_(1) {
     std::memset(packets_, 0, sizeof(packets_));
     reset_decoder();
@@ -175,17 +170,8 @@ void DspCore::set_dual_mode(bool enable) {
     dual_mode_ = enable;
 }
 
-void DspCore::set_volume_q8(int volume_q8) {
-    volume_q8_ = static_cast<uint16_t>(std::max(0, std::min(0x3FF, volume_q8)));
-}
-
 void DspCore::set_log_level(int level) {
     log_level_ = level;
-}
-
-void DspCore::reset() {
-    volume_q8_ = 0x3FF;
-    reset_decoder();
 }
 
 void DspCore::reset_decoder() {
@@ -213,15 +199,7 @@ void DspCore::clear_packet() {
     packet_off_ = 0;
 }
 
-int16_t DspCore::decode_pcm_word(uint16_t word) const {
-    int raw = static_cast<int>(word) - 0x8000;
-    int scaled = (raw * volume_q8_) >> 10;
-    if (scaled > 32767) scaled = 32767;
-    if (scaled < -32768) scaled = -32768;
-    return static_cast<int16_t>(scaled);
-}
-
-int DspCore::feed_celp_word(uint16_t word, std::vector<int16_t>& out,
+int DspCore::feed_celp_word(uint16_t word, std::vector<float>& out,
                             int trim_start, int trim_end) {
     int pkg_id = (word >> 12) & 0x0F;
     if (packet_off_ >= kWordsPerFrame) {
@@ -243,7 +221,8 @@ int DspCore::feed_celp_word(uint16_t word, std::vector<int16_t>& out,
     return 0;
 }
 
-int DspCore::unpack_and_decode_frame(std::vector<int16_t>& out, int trim_start, int trim_end) {
+int DspCore::unpack_and_decode_frame(std::vector<float>& out,
+                                     int trim_start, int trim_end) {
     uint8_t frame[18];
     const uint16_t* p = packets_;
 
@@ -273,7 +252,7 @@ int DspCore::unpack_and_decode_frame(std::vector<int16_t>& out, int trim_start, 
 }
 
 int DspCore::decode_celp_frame(const uint8_t frame[18], uint8_t mode_bits,
-                               bool short_frame, std::vector<int16_t>& out,
+                               bool short_frame, std::vector<float>& out,
                                int trim_start, int trim_end) {
     subframe_size_ = short_frame ? 40 : 60;
     const int frame_len = subframe_size_ * 4;
@@ -437,7 +416,7 @@ void DspCore::lsp_to_lpc(const double lsp_cos[kOrder], double lpc[kOrder + 1]) {
 
 void DspCore::synthesize_subframe(int sf, int pitch_idx, int fixpos, int grid,
                                   int pitch_gidx, int inno_gidx, int sign0, int sign1,
-                                  bool two_pulse_mode, std::vector<int16_t>& out,
+                                  bool two_pulse_mode, std::vector<float>& out,
                                   int trim_start, int trim_end) {
     decode_pitch(pitch_idx, sf);
 
@@ -486,8 +465,6 @@ void DspCore::synthesize_subframe(int sf, int pitch_idx, int fixpos, int grid,
     int ex_pos = ltp_write_pos_;
     int pcount = pitch_period_ - 1;
 
-    // Q8 volume gain: 0x93FF -> ~4.0x (kCGain * 4 * 4 = * 16, matching legacy dsp)
-    double vol_scale = volume_q8_ / 256.0;
     const int base_pos = sf * subframe_size_;
 
     for (int i = 0; i < subframe_size_; ++i, --pcount) {
@@ -506,11 +483,7 @@ void DspCore::synthesize_subframe(int sf, int pitch_idx, int fixpos, int grid,
             }
             double y = exc - sum;
             lpc_state_[1] = y;
-
-            int sample = static_cast<int>(std::lround(y * vol_scale));
-            if (sample > 32767) sample = 32767;
-            if (sample < -32768) sample = -32768;
-            out.push_back(static_cast<int16_t>(sample));
+            out.push_back(static_cast<float>(y));
         }
 
         ex_pos = (ex_pos > 0) ? (ex_pos - 1) : (kLtpHistorySize - 1);

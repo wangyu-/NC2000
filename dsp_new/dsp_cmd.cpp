@@ -12,6 +12,7 @@
 #include "state.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <deque>
 #include <vector>
@@ -74,6 +75,7 @@ public:
           rx_data_(nc2k_states.dsp_state.rx_data),
           data_low_(nc2k_states.dsp_state.data_low),
           mode_(nc2k_states.dsp_state.mode),
+          volume_q8_(nc2k_states.dsp_state.volume_q8),
           head_skip_(0),
           cut_tail_(0),
           cut_frames_(0),
@@ -179,7 +181,9 @@ public:
                 mode_ = DspMode::Celp;
                 reset_pcm_dac();
             } else {
-                pcm_dac_sample_ = core_.decode_pcm_word(cmd);
+                const int raw = static_cast<int>(cmd) - 0x8000;
+                const int scaled = (raw * volume_q8_) >> 10;
+                pcm_dac_sample_ = static_cast<int16_t>(std::max(-32768, std::min(32767, scaled)));
                 pcm_acc_sum_ += pcm_dac_sample_;
                 ++pcm_acc_cnt_;
             }
@@ -257,10 +261,10 @@ public:
 
             case 0x9: {
                 // Volume control (SPDS104A manual p.18 Note 5: b10..b11 don't care, b0..b9 = Q8 gain)
-                int vol = ((high & 0x03) << 8) | low;
-                core_.set_volume_q8(vol);
+                volume_q8_ = static_cast<uint16_t>(((high & 0x03) << 8) | low);
                 if (log_level_ >= 2) {
-                    std::printf("[DSP] volume=0x%03x (%.2fx)\n", vol, vol / 256.0);
+                    std::printf("[DSP] volume=0x%03x (%.2fx)\n",
+                                static_cast<unsigned>(volume_q8_), volume_q8_ / 256.0);
                 }
                 break;
             }
@@ -444,10 +448,11 @@ private:
         d001_state_ = D001State::Idle;
         d001_delay_cycles_ = 0;
         speed_param_ = 0x0040;
+        volume_q8_ = 0x3FF;
         reset_pcm_dac();
         pcm_fifo_.clear();
         host_out_count_ = 0;
-        core_.reset();
+        core_.reset_decoder();
     }
 
     void reset_syllable() {
@@ -466,13 +471,14 @@ private:
         syllable_frame_ = 0;
     }
 
-    void push_pcm(const int16_t* samples, size_t count) {
+    void push_pcm(const float* samples, size_t count) {
         if (enable_debug_dsp) {
             static int log_cnt = 0;
             if (++log_cnt % 1000 == 0) {
                 std::printf("[DSP] pcm_fifo=%zu\n", pcm_fifo_.size());
             }
         }
+        const double vol_scale = volume_q8_ / 256.0;
         for (size_t i = 0; i < count; ++i) {
             if (pcm_fifo_.size() >= kPcmFifoDropLimit) {
                 if (enable_debug_dsp) {
@@ -480,7 +486,8 @@ private:
                 }
                 break;
             }
-            pcm_fifo_.push_back(samples[i]);
+            const long sample = std::lround(samples[i] * vol_scale);
+            pcm_fifo_.push_back(static_cast<int16_t>(std::max(-32768L, std::min(32767L, sample))));
         }
     }
 
@@ -590,9 +597,10 @@ private:
 
     DspCore core_;
     uint8_t& mode_;
+    uint16_t& volume_q8_;  // Q8 linear gain from 0x9000..0x93FF
 
     // WORD_MODE / DIPHONE streaming syllable trimming (0xC2/0xC4/0xC8)
-    std::vector<int16_t> frame_scratch_;
+    std::vector<float> frame_scratch_;
     int head_skip_;
     int cut_tail_;
     int cut_frames_;
