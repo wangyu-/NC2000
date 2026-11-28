@@ -23,27 +23,35 @@ public:
     // Full chip reset (restores default volume and resets decoder state).
     void reset();
 
-    // Per-syllable / per-utterance reset (preserves volume and dual_mode).
+    // Per-utterance / per-word full reset (preserves volume and dual_mode).
     void reset_decoder();
+
+    // Per-syllable reset for parameter-domain splicing (0xC1): resets excitation/LTP
+    // while keeping LPC synthesis filter memory & LSP history continuous across syllables.
+    void reset_excitation();
 
     // Discard any partially assembled 15-word CELP frame.
     void clear_packet();
 
     // Feed one 16-bit CELP packet word (high byte < 0x60).
     // When a complete 15-word frame has been assembled, decodes 160 or 240
-    // 8 kHz signed 16-bit PCM samples into `out` and returns true.
-    bool feed_celp_word(uint16_t word, std::vector<int16_t>& out);
+    // 8 kHz signed 16-bit PCM samples into `out` (applying optional [trim_start, trim_end)
+    // in the excitation/LPC domain) and returns the decoded frame length (160/240), or 0.
+    int feed_celp_word(uint16_t word, std::vector<int16_t>& out,
+                       int trim_start = 0, int trim_end = -1);
 
     // Decode one raw unsigned 16-bit PCM word (0xA004 streaming mode).
     int16_t decode_pcm_word(uint16_t word) const;
 
 private:
-    void unpack_and_decode_frame(std::vector<int16_t>& out);
-    void decode_celp_frame(const uint8_t frame[18], uint8_t mode_bits,
-                           bool short_frame, std::vector<int16_t>& out);
+    int unpack_and_decode_frame(std::vector<int16_t>& out, int trim_start, int trim_end);
+    int decode_celp_frame(const uint8_t frame[18], uint8_t mode_bits,
+                          bool short_frame, std::vector<int16_t>& out,
+                          int trim_start, int trim_end);
     void synthesize_subframe(int sf, int pitch_idx, int fixpos, int grid,
                              int pitch_gidx, int inno_gidx, int sign0, int sign1,
-                             bool two_pulse_mode, std::vector<int16_t>& out);
+                             bool two_pulse_mode, std::vector<int16_t>& out,
+                             int trim_start, int trim_end);
     void decode_pitch(int pitch_idx, int sf);
     double sample_pitch(int pos, int frac, int s, int pcount);
     void interpolate_lsp(int sf, double out_cos[kOrder]) const;

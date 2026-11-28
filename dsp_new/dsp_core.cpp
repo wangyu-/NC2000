@@ -163,11 +163,15 @@ void DspCore::reset() {
 }
 
 void DspCore::reset_decoder() {
-    packet_off_ = 0;
     first_lsp_frame_ = true;
     std::memset(prev_lsp_hz_, 0, sizeof(prev_lsp_hz_));
     std::memset(curr_lsp_hz_, 0, sizeof(curr_lsp_hz_));
     std::memset(lpc_state_, 0, sizeof(lpc_state_));
+    reset_excitation();
+}
+
+void DspCore::reset_excitation() {
+    packet_off_ = 0;
     std::memset(ltp_hist_, 0, sizeof(ltp_hist_));
     std::memset(pitch_buf_, 0, sizeof(pitch_buf_));
     ltp_write_pos_ = kLtpHistorySize - 1;
@@ -191,7 +195,8 @@ int16_t DspCore::decode_pcm_word(uint16_t word) const {
     return static_cast<int16_t>(scaled);
 }
 
-bool DspCore::feed_celp_word(uint16_t word, std::vector<int16_t>& out) {
+int DspCore::feed_celp_word(uint16_t word, std::vector<int16_t>& out,
+                            int trim_start, int trim_end) {
     int pkg_id = (word >> 12) & 0x0F;
     if (packet_off_ >= kWordsPerFrame) {
         if (log_level_ >= 1) std::printf("[DSP] oops packet_off_ out of bound\n");
@@ -200,20 +205,19 @@ bool DspCore::feed_celp_word(uint16_t word, std::vector<int16_t>& out) {
     if (pkg_id < 3) {
         packet_off_ = pkg_id;
         packets_[packet_off_++] = word;
-        return false;
+        return 0;
     }
     if (packet_off_ >= 3 && pkg_id < 6 && ((packet_off_ % 3) + 3) == pkg_id) {
         packets_[packet_off_++] = word;
         if (packet_off_ == kWordsPerFrame) {
             packet_off_ = 0;
-            unpack_and_decode_frame(out);
-            return true;
+            return unpack_and_decode_frame(out, trim_start, trim_end);
         }
     }
-    return false;
+    return 0;
 }
 
-void DspCore::unpack_and_decode_frame(std::vector<int16_t>& out) {
+int DspCore::unpack_and_decode_frame(std::vector<int16_t>& out, int trim_start, int trim_end) {
     uint8_t frame[18];
     const uint16_t* p = packets_;
 
@@ -239,13 +243,21 @@ void DspCore::unpack_and_decode_frame(std::vector<int16_t>& out) {
     frame[16] = static_cast<uint8_t>(((p[13] >> 4) & 0x0F) | (((p[13] >> 8) & 0x03) << 4) | ((p[14] & 0x03) << 6));
     frame[17] = static_cast<uint8_t>(((p[14] >> 2) & 0x3F) | (((p[14] >> 8) & 0x03) << 6));
 
-    decode_celp_frame(frame, mode_bits, short_frame, out);
+    return decode_celp_frame(frame, mode_bits, short_frame, out, trim_start, trim_end);
 }
 
-void DspCore::decode_celp_frame(const uint8_t frame[18], uint8_t mode_bits,
-                                bool short_frame, std::vector<int16_t>& out) {
+int DspCore::decode_celp_frame(const uint8_t frame[18], uint8_t mode_bits,
+                               bool short_frame, std::vector<int16_t>& out,
+                               int trim_start, int trim_end) {
     subframe_size_ = short_frame ? 40 : 60;
-    out.reserve(out.size() + subframe_size_ * 4);
+    const int frame_len = subframe_size_ * 4;
+    if (trim_end < 0 || trim_end > frame_len) {
+        trim_end = frame_len;
+    }
+    if (trim_start < 0) {
+        trim_start = 0;
+    }
+    out.reserve(out.size() + frame_len);
 
     BitReader br(frame);
 
@@ -284,7 +296,8 @@ void DspCore::decode_celp_frame(const uint8_t frame[18], uint8_t mode_bits,
             int cg_idx = br.read(4);
             int sign1 = br.read(1);
             int sign0 = br.read(1);
-            synthesize_subframe(sf, pitch_idx, fixpos, grid, pg_idx, cg_idx, sign0, sign1, true, out);
+            synthesize_subframe(sf, pitch_idx, fixpos, grid, pg_idx, cg_idx, sign0, sign1, true,
+                                out, trim_start, trim_end);
         } else {
             (void)br.read(1);
             int pg_idx = br.read(4);
@@ -292,13 +305,15 @@ void DspCore::decode_celp_frame(const uint8_t frame[18], uint8_t mode_bits,
             (void)br.read(1);
             int cg_idx = cg_signed & 0x0F;
             int cg_sign = (cg_signed >> 4) & 1;
-            synthesize_subframe(sf, pitch_idx, fixpos, 0, pg_idx, cg_idx, cg_sign, cg_sign, false, out);
+            synthesize_subframe(sf, pitch_idx, fixpos, 0, pg_idx, cg_idx, cg_sign, cg_sign, false,
+                                out, trim_start, trim_end);
         }
     }
 
     for (int i = 0; i < kOrder; ++i) {
         prev_lsp_hz_[i] = curr_lsp_hz_[i];
     }
+    return frame_len;
 }
 
 void DspCore::decode_pitch(int pitch_idx, int sf) {
@@ -396,7 +411,8 @@ void DspCore::lsp_to_lpc(const double lsp_cos[kOrder], double lpc[kOrder + 1]) {
 
 void DspCore::synthesize_subframe(int sf, int pitch_idx, int fixpos, int grid,
                                   int pitch_gidx, int inno_gidx, int sign0, int sign1,
-                                  bool two_pulse_mode, std::vector<int16_t>& out) {
+                                  bool two_pulse_mode, std::vector<int16_t>& out,
+                                  int trim_start, int trim_end) {
     decode_pitch(pitch_idx, sf);
 
     double lsp_cos[kOrder];
@@ -446,25 +462,30 @@ void DspCore::synthesize_subframe(int sf, int pitch_idx, int fixpos, int grid,
 
     // Q8 volume gain: 0x93FF -> ~4.0x (kCGain * 4 * 4 = * 16, matching legacy dsp)
     double vol_scale = volume_q8_ / 256.0;
+    const int base_pos = sf * subframe_size_;
 
     for (int i = 0; i < subframe_size_; ++i, --pcount) {
         double pitch_sample = sample_pitch(pit_pos, pitch_frac_, i, pcount);
         double exc = pg * pitch_sample + exc_inno[i];
         ltp_hist_[ex_pos] = exc;
 
-        // 10th-order all-pole synthesis filter: y[n] = exc[n] - sum_{k=1..10} a[k] * y[n-k]
-        double sum = 0.0;
-        for (int k = kOrder; k > 0; --k) {
-            sum += lpc_state_[k] * lpc[k];
-            lpc_state_[k] = lpc_state_[k - 1];
-        }
-        double y = exc - sum;
-        lpc_state_[1] = y;
+        const int frame_pos = base_pos + i;
+        if (frame_pos >= trim_start && frame_pos < trim_end) {
+            // 10th-order all-pole synthesis filter: y[n] = exc[n] - sum_{k=1..10} a[k] * y[n-k]
+            // Kept continuous across 0xC1 syllable boundaries (skipped head/tail only warm LTP).
+            double sum = 0.0;
+            for (int k = kOrder; k > 0; --k) {
+                sum += lpc_state_[k] * lpc[k];
+                lpc_state_[k] = lpc_state_[k - 1];
+            }
+            double y = exc - sum;
+            lpc_state_[1] = y;
 
-        int sample = static_cast<int>(std::lround(y * vol_scale));
-        if (sample > 32767) sample = 32767;
-        if (sample < -32768) sample = -32768;
-        out.push_back(static_cast<int16_t>(sample));
+            int sample = static_cast<int>(std::lround(y * vol_scale));
+            if (sample > 32767) sample = 32767;
+            if (sample < -32768) sample = -32768;
+            out.push_back(static_cast<int16_t>(sample));
+        }
 
         ex_pos = (ex_pos > 0) ? (ex_pos - 1) : (kLtpHistorySize - 1);
         pit_pos = (pit_pos > 0) ? (pit_pos - 1) : (kLtpHistorySize - 1);

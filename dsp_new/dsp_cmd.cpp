@@ -59,9 +59,6 @@ constexpr size_t kPcmFifoDropLimit = 1600;      // 200 ms (cap if guest ignores 
 constexpr int kHostAudioBatchSamples = 80;
 constexpr uint64_t kHostAudioFlushHz = 100;
 
-// Short streaming crossfade (1.5 ms @ 8 kHz) across WORD_MODE syllable cut boundaries.
-constexpr int kWordCrossfadeSamples = 12;
-
 // Exact floor(c * freq / CYCLES_SECOND) without 64-bit mul overflow at large cycle counts.
 inline uint64_t ticks_at_freq(uint64_t c, uint64_t freq) {
     return (c / CYCLES_SECOND) * freq + (c % CYCLES_SECOND) * freq / CYCLES_SECOND;
@@ -81,9 +78,6 @@ public:
           cut_tail_(0),
           cut_frames_(0),
           syllable_frame_(0),
-          word_tail_len_(0),
-          word_xfade_pos_(0),
-          last_word_sample_(0),
           d001_state_(nc2k_states.dsp_state.d001_state),
           d001_delay_cycles_(nc2k_states.dsp_state.d001_delay_cycles),
           speed_param_(nc2k_states.dsp_state.speed_param),
@@ -323,7 +317,6 @@ public:
             case 0xF:
                 // Speech End (SPDS104A manual p.17 Table 3: ID 1111 = 0xF000..0xFFFF)
                 reset_syllable();
-                clear_word_crossfade();
                 break;
 
             default:
@@ -417,7 +410,6 @@ private:
         flush_host_audio();
         reset_pcm_dac();
         reset_syllable();
-        clear_word_crossfade();
         sleeping_ = true;
         sleep_pending_ = false;
     }
@@ -449,7 +441,6 @@ private:
         cut_tail_ = 0;
         cut_frames_ = 0;
         syllable_frame_ = 0;
-        clear_word_crossfade();
         d001_state_ = D001State::Idle;
         d001_delay_cycles_ = 0;
         speed_param_ = 0x0040;
@@ -467,10 +458,12 @@ private:
         syllable_frame_ = 0;
     }
 
-    void clear_word_crossfade() {
-        word_tail_len_ = 0;
-        word_xfade_pos_ = 0;
-        last_word_sample_ = 0;
+    void reset_syllable_excitation() {
+        core_.reset_excitation();
+        head_skip_ = 0;
+        cut_tail_ = 0;
+        cut_frames_ = 0;
+        syllable_frame_ = 0;
     }
 
     void push_pcm(const int16_t* samples, size_t count) {
@@ -500,62 +493,32 @@ private:
             return;
         }
 
+        const bool is_word = (mode_ == DspMode::Word || mode_ == DspMode::Diphone);
+        int trim_start = 0;
+        int trim_end = -1;
+        if (is_word) {
+            trim_start = head_skip_;
+            if (cut_tail_ != 0) {
+                if (syllable_frame_ == cut_frames_) {
+                    trim_end = cut_tail_;
+                } else if (syllable_frame_ > cut_frames_) {
+                    trim_end = 0;
+                }
+            }
+        }
+
         frame_scratch_.clear();
-        if (!core_.feed_celp_word(word, frame_scratch_)) {
+        const int decoded_len = core_.feed_celp_word(word, frame_scratch_, trim_start, trim_end);
+        if (decoded_len == 0) {
             return;
         }
 
-        if (mode_ == DspMode::Word || mode_ == DspMode::Diphone) {
-            // Stream-trim each decoded frame on the fly using 0xC2/0xC4/0xC8 parameters
-            // (real SPDS104A streams frame-by-frame rather than buffering an entire syllable).
-            const int n = static_cast<int>(frame_scratch_.size());
-            int end = n;
-            bool is_tail_cut = false;
-            if (cut_tail_ != 0) {
-                if (syllable_frame_ == cut_frames_) {
-                    end = std::min(cut_tail_, n);
-                    is_tail_cut = true;
-                } else if (syllable_frame_ > cut_frames_) {
-                    end = 0;
-                }
-            }
-            const int start = std::min(head_skip_, end);
-            head_skip_ -= std::min(head_skip_, n);
-            if (end > start) {
-                if (word_xfade_pos_ < word_tail_len_) {
-                    const int blend = std::min(end - start, word_tail_len_ - word_xfade_pos_);
-                    for (int i = 0; i < blend; ++i) {
-                        const int pos = word_xfade_pos_ + i;
-                        const int old_w = word_tail_len_ - pos;
-                        const int new_w = pos + 1;
-                        const int mixed = (static_cast<int>(word_tail_[pos]) * old_w +
-                                           static_cast<int>(frame_scratch_[start + i]) * new_w) /
-                                          (word_tail_len_ + 1);
-                        frame_scratch_[start + i] = static_cast<int16_t>(mixed);
-                    }
-                    word_xfade_pos_ += blend;
-                    if (word_xfade_pos_ >= word_tail_len_) {
-                        clear_word_crossfade();
-                    }
-                }
-                push_pcm(frame_scratch_.data() + start, static_cast<size_t>(end - start));
-                last_word_sample_ = frame_scratch_[end - 1];
-            }
-            if (is_tail_cut) {
-                const int avail = std::min(kWordCrossfadeSamples, n - end);
-                for (int i = 0; i < avail; ++i) {
-                    word_tail_[i] = frame_scratch_[end + i];
-                }
-                const int16_t fill = (avail > 0) ? word_tail_[avail - 1] : last_word_sample_;
-                for (int i = avail; i < kWordCrossfadeSamples; ++i) {
-                    word_tail_[i] = fill;
-                }
-                word_tail_len_ = kWordCrossfadeSamples;
-                word_xfade_pos_ = 0;
-            }
-            ++syllable_frame_;
-        } else {
+        if (!frame_scratch_.empty()) {
             push_pcm(frame_scratch_.data(), frame_scratch_.size());
+        }
+        if (is_word) {
+            head_skip_ -= std::min(head_skip_, decoded_len);
+            ++syllable_frame_;
         }
     }
 
@@ -577,7 +540,6 @@ private:
         cut_tail_ = 0;
         cut_frames_ = 0;
         syllable_frame_ = 0;
-        clear_word_crossfade();
         reset_pcm_dac();
         core_.clear_packet();
     }
@@ -605,16 +567,10 @@ private:
                 core_.clear_packet();
                 break;
             case 0xC1:
-                if (word_tail_len_ == 0 && last_word_sample_ != 0) {
-                    std::fill_n(word_tail_, kWordCrossfadeSamples, last_word_sample_);
-                    word_tail_len_ = kWordCrossfadeSamples;
-                    word_xfade_pos_ = 0;
-                }
-                reset_syllable();
+                reset_syllable_excitation();
                 break;
             case 0xC3:
                 reset_syllable();
-                clear_word_crossfade();
                 break;
             default:
                 if (log_level_ >= 1) {
@@ -635,16 +591,12 @@ private:
     DspCore core_;
     uint8_t& mode_;
 
-    // WORD_MODE / DIPHONE streaming syllable trimming (0xC2/0xC4/0xC8) & boundary crossfade
+    // WORD_MODE / DIPHONE streaming syllable trimming (0xC2/0xC4/0xC8)
     std::vector<int16_t> frame_scratch_;
     int head_skip_;
     int cut_tail_;
     int cut_frames_;
     int syllable_frame_;
-    int16_t word_tail_[kWordCrossfadeSamples];
-    int word_tail_len_;
-    int word_xfade_pos_;
-    int16_t last_word_sample_;
 
     // 0xD001 two-stage calibration handshake & speed parameter state
     uint8_t& d001_state_;
