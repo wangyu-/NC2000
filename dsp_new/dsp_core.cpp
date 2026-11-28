@@ -1,4 +1,4 @@
-﻿// Clean-room Sunplus SPDS104A S480 / CELP audio synthesis core.
+﻿// Sunplus SPDS104A S480 compatible CELP audio synthesis core (FS-1016 derived).
 // Pure signal-processing module with zero emulator or I/O dependencies.
 
 #include "dsp_core.h"
@@ -14,7 +14,8 @@ constexpr double kPi = 3.14159265358979323846;
 // Bit allocation per LSP band (3,4,4,4,4,3,3,3,3,3 -> 112 levels total)
 constexpr int kLspBandOffset[DspCore::kOrder] = {0, 8, 24, 40, 56, 72, 80, 88, 96, 104};
 
-// Sunplus SPDS104A / S480 scalar LSP quantization grid in Hz (8 kHz sample rate, Nyquist = 4000 Hz).
+// Public-domain U.S. Federal Standard FS-1016 (celp_3.2a lsp34.tbl) 34-bit scalar LSP
+// quantization table in Hz (8 kHz sample rate, Nyquist = 4000 Hz).
 constexpr float kLspFreqHz[112] = {
     // Band 0 (3-bit)
     100.0f, 170.0f, 225.0f, 250.0f, 280.0f, 340.0f, 420.0f, 500.0f,
@@ -42,7 +43,7 @@ constexpr float kLspFreqHz[112] = {
     3190.0f, 3270.0f, 3350.0f, 3420.0f, 3490.0f, 3590.0f, 3710.0f, 3830.0f,
 };
 
-// SPDS104A 4-bit innovation gain table (used by both single-mode and dual-mode).
+// 4-bit innovation gain table: 0 + first 15 positive entries of public-domain FS-1016 (cbgain.tbl).
 constexpr double kCGain[16] = {
     0.0, 1.0, 3.0, 13.0, 35.0, 64.0, 98.0, 136.0,
     178.0, 224.0, 278.0, 340.0, 418.0, 520.0, 660.0, 870.0,
@@ -54,7 +55,8 @@ struct GeneratedTables {
     int8_t stochastic_cb[1084];  // FS-1016 standard 1082-sample ternary {-1, 0, +1} codebook (+2 zero pad)
 
     GeneratedTables() {
-        // 8-tap Hamming-windowed sinc fractional-delay filters for F=0 (1/12), F=1 (1/3), F=2 (2/3).
+        // FS-1016 (celp_3.2a delay.c) 8-tap Hamming-windowed sinc fractional-delay filters
+        // on the 1/12-sample grid for F=0 (1/12), F=1 (1/3), F=2 (2/3).
         // sample_pitch walks backwards from pos+4, so k=4 is lag T and k=3 is lag T+1.
         constexpr double kDelays[3] = {1.0 / 12.0, 1.0 / 3.0, 2.0 / 3.0};
         for (int f = 0; f < 3; ++f) {
