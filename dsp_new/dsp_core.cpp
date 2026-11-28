@@ -52,10 +52,10 @@ constexpr double kCGain[16] = {
     178.0, 224.0, 278.0, 340.0, 418.0, 520.0, 660.0, 870.0,
 };
 
-// Generated tables (computed once from math formulas).
+// Generated tables (computed once at startup).
 struct GeneratedTables {
     double frac_sinc[3][8];      // 8-tap Hamming-windowed sinc for F=0 (1/12, dual-mode), F=1 (1/3), F=2 (2/3)
-    int8_t stochastic_cb[1084];  // Ternary sparse {-1, 0, +1} codebook (~75% zeros)
+    int8_t stochastic_cb[1084];  // FS-1016 standard 1082-sample ternary {-1, 0, +1} codebook (+2 zero pad)
 
     GeneratedTables() {
         // 8-tap Hamming-windowed sinc fractional-delay filters for F=0 (1/12), F=1 (1/3), F=2 (2/3).
@@ -76,21 +76,46 @@ struct GeneratedTables {
             }
         }
 
-        // Deterministic sparse ternary stochastic excitation (~75% 0, ~12.5% +1, ~12.5% -1)
-        uint32_t rng = 0x5A17C3E9u;
-        for (int i = 0; i < 1084; ++i) {
-            rng ^= rng << 13;
-            rng ^= rng >> 17;
-            rng ^= rng << 5;
-            uint32_t r = rng & 7u;
-            if (r == 0u) {
-                stochastic_cb[i] = 1;
-            } else if (r == 1u) {
-                stochastic_cb[i] = -1;
-            } else {
-                stochastic_cb[i] = 0;
+        // FS-1016 (celp_3.2a codebook.f) ternary stochastic codebook generator:
+        // Knuth TAOCP Vol.2 5-tap lagged-Fibonacci PRNG + Marsaglia polar Gaussian,
+        // center-clipped at |x| < 1.2 (skipping sample 0 to match codebook.h[0..1081]).
+        int32_t y[5] = {-21161, -8478, 30892, -10216, 16950};
+        int rj = 1;
+        int rk = 4;
+        auto next_rand = [&]() -> int32_t {
+            int32_t t = (y[rk] + y[rj]) & 0xFFFF;
+            if (t > 32767) t -= 65536;
+            y[rk] = t;
+            rk = (rk == 0) ? 4 : (rk - 1);
+            rj = (rj == 0) ? 4 : (rj - 1);
+            return t;
+        };
+
+        int out = -1;  // Skip sample 0 per FS-1016 codebook.f
+        while (out < 1082) {
+            double f[2] = {0.0, 0.0};
+            double f1 = 0.0, f2 = 0.0, s = 0.0;
+            do {
+                for (int i = 0; i < 2; ++i) {
+                    for (int rep = 0; rep < 4; ++rep) {
+                        f[i] = (next_rand() + 32768) / 65535.0;
+                    }
+                }
+                f1 = 2.0 * f[0] - 1.0;
+                f2 = 2.0 * f[1] - 1.0;
+                s = f1 * f1 + f2 * f2;
+            } while (s >= 1.0);
+            s = std::sqrt(-2.0 * std::log(s) / s);
+            const double pair[2] = {f1 * s, f2 * s};
+            for (double v : pair) {
+                if (out >= 0 && out < 1082) {
+                    stochastic_cb[out] = (std::abs(v) < 1.2) ? 0 : ((v >= 0.0) ? 1 : -1);
+                }
+                ++out;
             }
         }
+        stochastic_cb[1082] = 0;
+        stochastic_cb[1083] = 0;
     }
 };
 
