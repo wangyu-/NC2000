@@ -486,8 +486,18 @@ private:
                 }
                 break;
             }
-            const long sample = std::lround(samples[i] * vol_scale);
-            pcm_fifo_.push_back(static_cast<int16_t>(std::max(-32768L, std::min(32767L, sample))));
+            const double scaled = samples[i] * vol_scale;
+            int16_t pcm = 0;
+            if (std::isfinite(scaled)) {
+                if (scaled >= 32767.0) {
+                    pcm = 32767;
+                } else if (scaled <= -32768.0) {
+                    pcm = -32768;
+                } else {
+                    pcm = static_cast<int16_t>(std::lround(scaled));
+                }
+            }
+            pcm_fifo_.push_back(pcm);
         }
     }
 

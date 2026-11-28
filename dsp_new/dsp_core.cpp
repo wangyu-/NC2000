@@ -283,6 +283,20 @@ int DspCore::decode_celp_frame(const uint8_t frame[18], bool short_frame,
     for (int i = 0; i < kOrder; ++i) {
         curr_lsp_hz_[i] = kLspFreqHz[kLspBandOffset[i] + lsp_idx[i]];
     }
+    // Guard against non-monotonic LSPs from malformed frames (per FS-1016 intsynth.f),
+    // which would place LPC poles outside the unit circle and cause exponential blowup.
+    bool nonmono = false;
+    for (int i = 1; i < kOrder; ++i) {
+        if (curr_lsp_hz_[i] <= curr_lsp_hz_[i - 1]) {
+            nonmono = true;
+            break;
+        }
+    }
+    if (nonmono) {
+        for (int i = 0; i < kOrder; ++i) {
+            curr_lsp_hz_[i] = first_lsp_frame_ ? ((i + 1) * 360.0) : prev_lsp_hz_[i];
+        }
+    }
     if (first_lsp_frame_) {
         for (int i = 0; i < kOrder; ++i) {
             prev_lsp_hz_[i] = curr_lsp_hz_[i];
@@ -468,9 +482,13 @@ void DspCore::synthesize_subframe(int sf, int pitch_idx, int fixpos, int grid,
 
     const int base_pos = sf * subframe_size_;
 
+    constexpr double kMaxFilterState = 1e6;
     for (int i = 0; i < subframe_size_; ++i, --pcount) {
         double pitch_sample = sample_pitch(pit_pos, pitch_frac_, i, pcount);
         double exc = pg * pitch_sample + exc_inno[i];
+        if (!std::isfinite(exc)) exc = 0.0;
+        else if (exc > kMaxFilterState) exc = kMaxFilterState;
+        else if (exc < -kMaxFilterState) exc = -kMaxFilterState;
         ltp_hist_[ex_pos] = exc;
 
         const int frame_pos = base_pos + i;
@@ -483,6 +501,9 @@ void DspCore::synthesize_subframe(int sf, int pitch_idx, int fixpos, int grid,
                 lpc_state_[k] = lpc_state_[k - 1];
             }
             double y = exc - sum;
+            if (!std::isfinite(y)) y = 0.0;
+            else if (y > kMaxFilterState) y = kMaxFilterState;
+            else if (y < -kMaxFilterState) y = -kMaxFilterState;
             lpc_state_[1] = y;
             out.push_back(static_cast<float>(y));
         }
