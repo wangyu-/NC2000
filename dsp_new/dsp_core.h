@@ -3,9 +3,16 @@
 #include <cstdint>
 #include <vector>
 
-// Pure S480 / CELP audio synthesis core (zero emulator/IO dependencies).
+// Sunplus SPDS104A S480 compatible CELP audio synthesis core (FS-1016 derived).
+// Pure signal-processing module with zero emulator or I/O dependencies.
+//
 // Supports both legacy single-mode 2-pulse CELP (PC1000/NC1020) and
 // dual-mode 2-pulse + sparse ternary stochastic codebook CELP (NC2000/NC2600).
+//
+// References:
+//   - pc1000emux by Lee
+//   - U.S. Federal Standard 1016 (FS-1016 CELP)
+
 class DspCore {
 public:
     static constexpr int kOrder = 10;

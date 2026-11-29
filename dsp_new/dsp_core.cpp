@@ -1,5 +1,9 @@
 ﻿// Sunplus SPDS104A S480 compatible CELP audio synthesis core (FS-1016 derived).
 // Pure signal-processing module with zero emulator or I/O dependencies.
+//
+// References:
+//   - pc1000emux by Lee
+//   - U.S. Federal Standard 1016 (FS-1016 CELP)
 
 #include "dsp_core.h"
 
