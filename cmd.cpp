@@ -20,6 +20,7 @@ extern "C" {
 #include "settings.h"
 #include "misc/convert.h"
 #include "rtc.h"
+#include "asm/compiled_asm.h"
 
 extern nc2k_states_t nc2k_states;
 extern CPUInterface *cpu;
@@ -368,14 +369,11 @@ void handle_cmd(string str){
 	}
 
 	if(cmds[0]=="file_manager"){
-		if(!nc2000mode&&!nc3000mode) return;
-		cpu->PC=0x3000;
-		/*if(nc1020mode){
-			uint8_t buf[]={0x00,0x2d,0x93,0x18,0x90,0xfa};
-			copy_to_addr(0x3000, buf, sizeof buf);
-		}*/
-		
-		if(nc2000mode){
+		//if(!nc2000mode&&!nc3000mode) return;
+		if(nc1020mode && !nc1020tw_mode){
+			copy_to_addr(0x3000, asm_buf_nc1020_filemgr, sizeof(asm_buf_nc1020_filemgr));
+		}
+		else if(nc2000mode){
 			if(is_nc2600_rom()){
 				uint8_t buf[]={0x00,0x27,0x05,0x18,0x90,0xfa};
 				copy_to_addr(0x3000, buf, sizeof buf);
@@ -384,10 +382,13 @@ void handle_cmd(string str){
 				copy_to_addr(0x3000, buf, sizeof buf);
 			}
 		}
-		if(nc3000mode){
+		else if(nc3000mode){
 				uint8_t buf[]={0x00,0x28,0x05,0x18,0x90,0xfa};
 				copy_to_addr(0x3000, buf, sizeof buf);
+		}else{
+			return;
 		}
+		cpu->PC=0x3000;
 		return;
 	}
 
