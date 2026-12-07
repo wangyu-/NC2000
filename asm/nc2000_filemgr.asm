@@ -82,6 +82,7 @@ START:
         ; 运行时检测 NC2600 / NC2000tw / NC2000
         LDA     #$08
         STA     FS_BASE_HI
+        STA     IN_INT          ; 默认续编中断 $CB08 (NC2000 / NC2600)
         LDA     #$00
         STA     SYS_SHIFT
         LDA     $FFFE           ; IRQ 向量低字节: NC2600=$67, NC2000/tw=$2E
@@ -99,9 +100,11 @@ START:
         LDA     $E079           ; NC2000=$0C, NC2000tw=$44
         CMP     #$44
         BNE     @is_2k
+        LDA     #$07
+        STA     IN_INT          ; NC2000tw: 续编中断是 $CB07 (非 $CB08!)
         LDA     #$00
         STA     $064D           ; NC2000tw: 清弹窗嵌套计数
-        STA     IN_OFF          ; NC2000tw: $CB08 参数在 $0610..$0612
+        STA     IN_OFF          ; NC2000tw: $CB07 参数在 $0610..$0612
         LDA     #$AC            ; NC2000tw: FS_BASE = $08AC
         BNE     @set_base
 @is_2k:
@@ -585,12 +588,14 @@ INPUT_NAME:
         STA     $0448           ; 输入法右下角提示串索引 ($15 = 空白)
         LDA     #$02
         STA     $0445           ; 默认拼音输入法 (可切换英/数/符号/五笔等)
-@in_lp: INT     $CB08           ; 单行编辑 (保留 $02D4 预填内容与光标 $0612)
+IN_LP:  .byte   $00             ; INT $CB08 (NC2000/2600) / INT $CB07 (NC2000tw)
+IN_INT: .byte   $08
+        .byte   $CB
         CMP     #$1B            ; ESC 取消
         BEQ     @cancel
         CMP     #$0D            ; Enter 确认
         BEQ     @ok
-        JMP     @in_lp
+        JMP     IN_LP
 @ok:
         LDA     #$FF
         STA     $03B5           ; 隐藏光标
@@ -663,13 +668,9 @@ SHOW_SIZE:
         CPX     #$08
         BNE     @cp_dg
 
-        LDX     #$00
-@cp_tl: LDA     STR_SZ_TL,X
+        LDA     #$00
         STA     MSG_BUF,Y
-        INY
-        INX
-        CPX     #$06            ; "字节\0\0" (6 字节)
-        BNE     @cp_tl
+        STA     MSG_BUF+1,Y     ; INT $CA12 双 0 结尾
 
         LDX     #<DESC_SIZE
         LDY     #>DESC_SIZE
@@ -872,25 +873,18 @@ DESC_SIZE:
 DLG_FLG:
         .byte   $02
 
-; "    确认删除?" (GBK)
+; ---- 字符串 (纯英文, NC2000 / NC2600 / NC2000tw 通用) ----
 STR_DEL:
-        .byte   $20, $20, $20, $20
-        .byte   $C8, $B7, $C8, $CF, $C9, $BE, $B3, $FD, $3F
-        .byte   $00, $00
+        .byte   "   Delete?", $00, $00
 
-; "目录名:" (GBK)
 STR_DIR:
-        .byte   $C4, $BF, $C2, $BC, $C3, $FB, $3A, $00
+        .byte   "New dir:", $00
 
-; "新名字:" (GBK)
 STR_REN:
-        .byte   $D0, $C2, $C3, $FB, $D7, $D6, $3A, $00
+        .byte   "New name:", $00
 
-; "大小:" / "字节\0\0" (GBK)
 STR_SZ_HD:
-        .byte   $B4, $F3, $D0, $A1, $3A, $00
-STR_SZ_TL:
-        .byte   $D7, $D6, $BD, $DA, $00, $00
+        .byte   "Size: ", $00
 
 ; 帮助文本 (与 NC1020 版一致, 纯英文, 单行以 $00 换行, 双 $00 结尾)
 STR_HELP:

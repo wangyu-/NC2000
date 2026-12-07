@@ -321,7 +321,11 @@ CHK_ESC:
         CMP     #$1B            ; 跳出: 返回上级目录
         BNE     CHK_F2
 DO_CDUP:
-        LDA     #$2E            ; cd .. ($932E / $102E)
+        LDA     #$2E            ; cd ..: NC1020 = $932E, NC1020tw = $1030
+        LDX     IS_TW
+        BEQ     @cdup_go
+        LDA     #$30
+@cdup_go:
         JSR     CALL_FS
         JMP     RELOAD
 
