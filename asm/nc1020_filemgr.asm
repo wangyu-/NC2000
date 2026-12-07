@@ -179,7 +179,7 @@ KEY_LOOP:
 
 CHK_DOWN:
         CMP     #$15            ; 下
-        BNE     CHK_ENTER
+        BNE     CHK_PGUP
         LDX     SEL
         INX
         CPX     COUNT
@@ -192,6 +192,58 @@ CHK_DOWN:
         BCC     @rd2
         INC     TOP
 @rd2:   JMP     DRAW
+
+CHK_PGUP:
+        CMP     #$13            ; 上翻页: 上移一屏 (5 项)
+        BNE     CHK_PGDN
+        LDA     SEL
+        BNE     @pu_go
+        JMP     KEY_LOOP
+@pu_go: SEC
+        SBC     #$05
+        BCS     @pu_s
+        LDA     #$00
+@pu_s:  STA     SEL
+        LDA     TOP
+        SEC
+        SBC     #$05
+        BCS     @pu_t
+        LDA     #$00
+@pu_t:  STA     TOP
+        JMP     DRAW
+
+CHK_PGDN:
+        CMP     #$0E            ; 下翻页: 下移一屏 (5 项)
+        BNE     CHK_ENTER
+        LDX     COUNT
+        DEX                     ; X = COUNT - 1
+        TXA
+        CMP     SEL
+        BNE     @pd_go
+        JMP     KEY_LOOP
+@pd_go: LDA     SEL
+        CLC
+        ADC     #$05
+        BCS     @pd_sm
+        CMP     COUNT
+        BCC     @pd_s
+@pd_sm: TXA
+@pd_s:  STA     SEL
+        LDA     COUNT
+        SEC
+        SBC     #$05
+        BCC     @pd_end         ; COUNT < 5 -> TOP 保持 0
+        STA     CUR_ITEM        ; max_top = COUNT - 5
+        LDA     TOP
+        CLC
+        ADC     #$05
+        BCS     @pd_tm
+        CMP     CUR_ITEM
+        BCC     @pd_t
+@pd_tm: LDA     CUR_ITEM
+@pd_t:  STA     TOP
+@pd_end:
+        JMP     DRAW
 
 CHK_ENTER:
         CMP     #$0D            ; 输入: 目录则进入, 文件则弹窗显示大小
@@ -224,7 +276,9 @@ CHK_F2:
         CMP     #$1D            ; F2 (删除)
         BNE     CHK_F1
         LDA     SEL             ; 不允许删除第 0 项 "../"
-        BEQ     KEY_LOOP
+        BNE     @f2_ok
+        JMP     KEY_LOOP
+@f2_ok:
         LDX     #<DESC_DEL
         LDY     #>DESC_DEL
         LDA     #$02            ; 2 = 是/否确认框

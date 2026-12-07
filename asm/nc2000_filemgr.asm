@@ -29,24 +29,24 @@ OFF_INO_FLG  = $73      ; inode 读取标志 (#$C0)
 OFF_DIR_OFF  = $8B      ; 目录页字节偏移 (2 字节 LE)
 OFF_NEW_NAME = $8D      ; 改名用新文件名 (14 字节, NUL 填充)
 
-; ---- 变量区 ($3500..$355F) + 目录页缓存 ($3800..$39FF) ----
-FS_BASE_LO = $3500      ; FS_BASE 低字节
-FS_BASE_HI = $3501      ; FS_BASE 高字节
-SYS_SHIFT  = $3502      ; NC2000/tw = 0, NC2600 = 1
-COUNT      = $3503      ; 总项数 = 实际条目数 + 1 (第 0 项固定为 "../")
-SEL        = $3504      ; 当前高亮索引 (0..COUNT-1)
-TOP        = $3505      ; 屏幕首行索引
-ROW        = $3506      ; 当前绘制行 (0..4)
-CUR_ITEM   = $3507      ; 当前绘制项索引
-DIR_BLK_LO = $3508      ; 当前目录首数据块号
-DIR_BLK_HI = $3509
-CACHED_PG  = $350A      ; DIR_BUF 当前缓存的目录页号 ($FF = 无效)
-SCAN_TGT   = $350B      ; SCAN_ENT 目标序号
-SCAN_CNT   = $350C      ; SCAN_ENT 已找到的有效项数
-SCAN_PG    = $350D      ; SCAN_ENT 当前页号 (0..31)
-SCAN_SLOT  = $350E      ; SCAN_ENT 当前页内槽位 (0..31)
-TMP_BUF    = $3510      ; $3510..$351F: 当前目录项 16 字节 (0..1=inode, 2..15=文件名)
-MSG_BUF    = $3520      ; $3520..$353F: 文件大小弹窗文本缓冲
+; ---- 变量区 ($3600..$365F) + 目录页缓存 ($3800..$39FF) ----
+FS_BASE_LO = $3600      ; FS_BASE 低字节
+FS_BASE_HI = $3601      ; FS_BASE 高字节
+SYS_SHIFT  = $3602      ; NC2000/tw = 0, NC2600 = 1
+COUNT      = $3603      ; 总项数 = 实际条目数 + 1 (第 0 项固定为 "../")
+SEL        = $3604      ; 当前高亮索引 (0..COUNT-1)
+TOP        = $3605      ; 屏幕首行索引
+ROW        = $3606      ; 当前绘制行 (0..4)
+CUR_ITEM   = $3607      ; 当前绘制项索引
+DIR_BLK_LO = $3608      ; 当前目录首数据块号
+DIR_BLK_HI = $3609
+CACHED_PG  = $360A      ; DIR_BUF 当前缓存的目录页号 ($FF = 无效)
+SCAN_TGT   = $360B      ; SCAN_ENT 目标序号
+SCAN_CNT   = $360C      ; SCAN_ENT 已找到的有效项数
+SCAN_PG    = $360D      ; SCAN_ENT 当前页号 (0..31)
+SCAN_SLOT  = $360E      ; SCAN_ENT 当前页内槽位 (0..31)
+TMP_BUF    = $3610      ; $3610..$361F: 当前目录项 16 字节 (0..1=inode, 2..15=文件名)
+MSG_BUF    = $3620      ; $3620..$363F: 文件大小弹窗文本缓冲
 DIR_BUF    = $3800      ; $3800..$39FF: 512 字节目录页缓存
 
 ; ---- 系统中断宏 ----
@@ -265,7 +265,7 @@ KEY_LOOP:
 
 CHK_DOWN:
         CMP     #$15            ; 下
-        BNE     CHK_ENTER
+        BNE     CHK_PGUP
         LDX     SEL
         INX
         CPX     COUNT
@@ -278,6 +278,58 @@ CHK_DOWN:
         BCC     @rd2
         INC     TOP
 @rd2:   JMP     DRAW
+
+CHK_PGUP:
+        CMP     #$13            ; 上翻页: 上移一屏 (5 项)
+        BNE     CHK_PGDN
+        LDA     SEL
+        BNE     @pu_go
+        JMP     KEY_LOOP
+@pu_go: SEC
+        SBC     #$05
+        BCS     @pu_s
+        LDA     #$00
+@pu_s:  STA     SEL
+        LDA     TOP
+        SEC
+        SBC     #$05
+        BCS     @pu_t
+        LDA     #$00
+@pu_t:  STA     TOP
+        JMP     DRAW
+
+CHK_PGDN:
+        CMP     #$0E            ; 下翻页: 下移一屏 (5 项)
+        BNE     CHK_ENTER
+        LDX     COUNT
+        DEX                     ; X = COUNT - 1
+        TXA
+        CMP     SEL
+        BNE     @pd_go
+        JMP     KEY_LOOP
+@pd_go: LDA     SEL
+        CLC
+        ADC     #$05
+        BCS     @pd_sm
+        CMP     COUNT
+        BCC     @pd_s
+@pd_sm: TXA
+@pd_s:  STA     SEL
+        LDA     COUNT
+        SEC
+        SBC     #$05
+        BCC     @pd_end         ; COUNT < 5 -> TOP 保持 0
+        STA     CUR_ITEM        ; max_top = COUNT - 5
+        LDA     TOP
+        CLC
+        ADC     #$05
+        BCS     @pd_tm
+        CMP     CUR_ITEM
+        BCC     @pd_t
+@pd_tm: LDA     CUR_ITEM
+@pd_t:  STA     TOP
+@pd_end:
+        JMP     DRAW
 
 CHK_ENTER:
         CMP     #$0D            ; 输入: 目录则进入, 文件则弹窗显示大小
