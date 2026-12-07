@@ -520,6 +520,7 @@ INPUT_NAME:
         STA     $03EB           ; 默认光标回调 (INT $C707)
         STA     $065F           ; 清除弹窗嵌套计数 (防 INT $CA12 报 Error)
         INT     $C72A           ; 清文本缓冲 (同时将 $02D4.. 填 0)
+        INT     $C723           ; 清反白属性位图 $0396..$03AF (避免残留列表高亮黑条!)
         INT     $C729           ; 清 LCD
         LDY     #$00
 @cp_pr: LDA     (DST),Y
