@@ -86,28 +86,14 @@ RELOAD:
 
 ; ============================================================
 ; 绘制 5 行 + 滚动条 ($8A30/$8935) + 反白高亮 ($8A26/$892B)
+; DRAW       = 重读 5 行目录项并刷新 (TOP 变化或目录重载时用)
+; DRAW_FLUSH = 仅更新反白高亮与滚动条, 零文件系统读取 (TOP 未变时用)
 ; ============================================================
 DRAW:
         LDA     #$00
         STA     $042F           ; 恢复全部 5 行显示
         STA     $0430
-        LDA     #$2E            ; 清文本缓冲 $02C0..$03F7 ($8A2E / $8933)
-        JSR     CALL_DISP
-        LDA     #$2D            ; 清 LCD 显存 ($8A2D / $8932)
-        JSR     CALL_DISP
-
-        ; 画滚动条
-        LDA     #$FF
-        STA     $0433
-        LDA     #$00
-        STA     $81
-        STA     $83
-        LDA     SEL
-        STA     $82             ; 当前项
-        LDX     COUNT
-        DEX
-        STX     $80             ; 最大索引 (COUNT-1)
-        LDA     #$30            ; 滚动条 ($8A30 / $8935)
+        LDA     #$2E            ; 清文本缓冲 $02C0..$03F7 ($8A2E / $8933, 不清 LCD 防闪烁)
         JSR     CALL_DISP
 
         LDA     #$00
@@ -180,6 +166,27 @@ ROW_LOOP:
         BCC     ROW_LOOP
 
 DRAW_FLUSH:
+        ; 清反白属性位图 $0406..$041F (CN/TW 相同)
+        LDA     #$00
+        LDX     #$19
+@clr_h: STA     $0406,X
+        DEX
+        BPL     @clr_h
+
+        ; 画滚动条
+        LDA     #$FF
+        STA     $0433
+        LDA     #$00
+        STA     $81
+        STA     $83
+        LDA     SEL
+        STA     $82             ; 当前项
+        LDX     COUNT
+        DEX
+        STX     $80             ; 最大索引 (COUNT-1)
+        LDA     #$30            ; 滚动条 ($8A30 / $8935)
+        JSR     CALL_DISP
+
         ; 整行反白高亮当前选中行 ($8A26 / $892B)
         LDA     SEL
         SEC
@@ -210,9 +217,9 @@ KEY_LOOP:
         DEC     SEL
         LDA     SEL
         CMP     TOP
-        BCS     @rd1
+        BCS     DRAW_FLUSH      ; TOP 未变 -> 仅更新高亮, 不读文件系统
         STA     TOP
-@rd1:   JMP     DRAW
+        JMP     DRAW
 
 CHK_DOWN:
         CMP     #$15            ; 下
@@ -226,9 +233,9 @@ CHK_DOWN:
         SEC
         SBC     TOP
         CMP     #$05
-        BCC     @rd2
+        BCC     DRAW_FLUSH      ; TOP 未变 -> 仅更新高亮, 不读文件系统
         INC     TOP
-@rd2:   JMP     DRAW
+        JMP     DRAW
 
 CHK_PGUP:
         CMP     #$13            ; 上翻页: 上移一屏 (5 项)
@@ -242,12 +249,17 @@ CHK_PGUP:
         LDA     #$00
 @pu_s:  STA     SEL
         LDA     TOP
+        TAX                     ; 保存旧 TOP
         SEC
         SBC     #$05
         BCS     @pu_t
         LDA     #$00
 @pu_t:  STA     TOP
-        JMP     DRAW
+        TXA
+        CMP     TOP
+        BNE     @pu_dr
+        JMP     DRAW_FLUSH      ; TOP 未变 -> 不读文件系统
+@pu_dr: JMP     DRAW
 
 CHK_PGDN:
         CMP     #$0E            ; 下翻页: 下移一屏 (5 项)
@@ -269,9 +281,11 @@ CHK_PGDN:
         LDA     COUNT
         SEC
         SBC     #$05
-        BCC     @pd_end         ; COUNT < 5 -> TOP 保持 0
-        STA     CUR_ITEM        ; max_top = COUNT - 5
+        BCS     @pd_ok          ; COUNT >= 5
+        JMP     DRAW_FLUSH      ; COUNT < 5 -> TOP 始终为 0, 不读文件系统
+@pd_ok: STA     CUR_ITEM        ; max_top = COUNT - 5
         LDA     TOP
+        TAX                     ; 保存旧 TOP
         CLC
         ADC     #$05
         BCS     @pd_tm
@@ -279,8 +293,11 @@ CHK_PGDN:
         BCC     @pd_t
 @pd_tm: LDA     CUR_ITEM
 @pd_t:  STA     TOP
-@pd_end:
-        JMP     DRAW
+        TXA
+        CMP     TOP
+        BNE     @pd_dr
+        JMP     DRAW_FLUSH      ; TOP 未变 -> 不读文件系统
+@pd_dr: JMP     DRAW
 
 CHK_ENTER:
         CMP     #$0D            ; 输入: 目录则进入, 文件则弹窗显示大小

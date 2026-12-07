@@ -143,6 +143,8 @@ RELOAD:
 
 ; ============================================================
 ; 绘制 5 行 + 滚动条 (INT $C72C) + 反白高亮 (INT $C71D)
+; DRAW       = 重读 5 行目录项并刷新 (TOP 变化或目录重载时用)
+; DRAW_FLUSH = 仅更新反白高亮与滚动条, 零文件系统读取 (TOP 未变时用)
 ; ============================================================
 DRAW:
         LDA     #$00
@@ -150,19 +152,7 @@ DRAW:
         STA     $03B2
         LDA     #$FF
         STA     $03B5           ; 隐藏光标
-        INT     $C72A           ; 清文本缓冲 $02C0
-        INT     $C729           ; 清 LCD 显存 $19C0..$1FFF
-
-        ; 画滚动条
-        LDA     #$00
-        STA     $81
-        STA     $83
-        LDA     SEL
-        STA     $82             ; 当前项
-        LDX     COUNT
-        DEX
-        STX     $80             ; 最大索引 (COUNT-1)
-        INT     $C72C
+        INT     $C72A           ; 清文本缓冲 $02C0 (离屏, 不清 LCD 防闪烁)
 
         LDA     #$00
         STA     ROW
@@ -235,6 +225,19 @@ ROW_LOOP:
         BCC     ROW_LOOP
 
 DRAW_FLUSH:
+        INT     $C723           ; 清反白属性位图 $0396..$03AF
+
+        ; 画滚动条
+        LDA     #$00
+        STA     $81
+        STA     $83
+        LDA     SEL
+        STA     $82             ; 当前项
+        LDX     COUNT
+        DEX
+        STX     $80             ; 最大索引 (COUNT-1)
+        INT     $C72C
+
         ; 整行反白高亮当前选中行
         LDA     SEL
         SEC
@@ -263,9 +266,9 @@ KEY_LOOP:
         DEC     SEL
         LDA     SEL
         CMP     TOP
-        BCS     @rd1
+        BCS     DRAW_FLUSH      ; TOP 未变 -> 仅更新高亮, 不读文件系统
         STA     TOP
-@rd1:   JMP     DRAW
+        JMP     DRAW
 
 CHK_DOWN:
         CMP     #$15            ; 下
@@ -279,9 +282,9 @@ CHK_DOWN:
         SEC
         SBC     TOP
         CMP     #$05
-        BCC     @rd2
+        BCC     DRAW_FLUSH      ; TOP 未变 -> 仅更新高亮, 不读文件系统
         INC     TOP
-@rd2:   JMP     DRAW
+        JMP     DRAW
 
 CHK_PGUP:
         CMP     #$13            ; 上翻页: 上移一屏 (5 项)
@@ -295,12 +298,17 @@ CHK_PGUP:
         LDA     #$00
 @pu_s:  STA     SEL
         LDA     TOP
+        TAX                     ; 保存旧 TOP
         SEC
         SBC     #$05
         BCS     @pu_t
         LDA     #$00
 @pu_t:  STA     TOP
-        JMP     DRAW
+        TXA
+        CMP     TOP
+        BNE     @pu_dr
+        JMP     DRAW_FLUSH      ; TOP 未变 -> 不读文件系统
+@pu_dr: JMP     DRAW
 
 CHK_PGDN:
         CMP     #$0E            ; 下翻页: 下移一屏 (5 项)
@@ -322,9 +330,11 @@ CHK_PGDN:
         LDA     COUNT
         SEC
         SBC     #$05
-        BCC     @pd_end         ; COUNT < 5 -> TOP 保持 0
-        STA     CUR_ITEM        ; max_top = COUNT - 5
+        BCS     @pd_ok          ; COUNT >= 5
+        JMP     DRAW_FLUSH      ; COUNT < 5 -> TOP 始终为 0, 不读文件系统
+@pd_ok: STA     CUR_ITEM        ; max_top = COUNT - 5
         LDA     TOP
+        TAX                     ; 保存旧 TOP
         CLC
         ADC     #$05
         BCS     @pd_tm
@@ -332,8 +342,11 @@ CHK_PGDN:
         BCC     @pd_t
 @pd_tm: LDA     CUR_ITEM
 @pd_t:  STA     TOP
-@pd_end:
-        JMP     DRAW
+        TXA
+        CMP     TOP
+        BNE     @pd_dr
+        JMP     DRAW_FLUSH      ; TOP 未变 -> 不读文件系统
+@pd_dr: JMP     DRAW
 
 CHK_ENTER:
         CMP     #$0D            ; 输入: 目录则进入, 文件则弹窗显示大小
@@ -866,12 +879,9 @@ STR_SZ_HD:
 STR_SZ_TL:
         .byte   $D7, $D6, $BD, $DA, $00, $00
 
-; 帮助文本 (每行 <=20 字节, 单行以 $00 换行, 双 $00 结尾)
-; 行1: "F1:建目录 F4:改名"   (17 字节)
-; 行2: "F2: 删除文件或目录"  (18 字节)
-; 行3: "必须是空目录才能删除" (20 字节)
+; 帮助文本 (与 NC1020 版一致, 纯英文, 单行以 $00 换行, 双 $00 结尾)
 STR_HELP:
-        .byte   "F1:", $BD, $A8, $C4, $BF, $C2, $BC, " F4:", $B8, $C4, $C3, $FB, $00
-        .byte   "F2: ", $C9, $BE, $B3, $FD, $CE, $C4, $BC, $FE, $BB, $F2, $C4, $BF, $C2, $BC, $00
-        .byte   $B1, $D8, $D0, $EB, $CA, $C7, $BF, $D5, $C4, $BF, $C2, $BC, $B2, $C5, $C4, $DC, $C9, $BE, $B3, $FD
-        .byte   $00, $00
+        .byte   "F1:Mkdir  F4:Rename", $00
+        .byte   "F2:Delete file/dir", $00
+        .byte   "(Only empty dir can", $00
+        .byte   "be deleted)", $00, $00
