@@ -45,6 +45,7 @@ SCAN_TGT   = $360B      ; SCAN_ENT 目标序号
 SCAN_CNT   = $360C      ; SCAN_ENT 已找到的有效项数
 SCAN_PG    = $360D      ; SCAN_ENT 当前页号 (0..31)
 SCAN_SLOT  = $360E      ; SCAN_ENT 当前页内槽位 (0..31)
+IN_OFF     = $360F      ; INT $CB08 参数偏移 ($0610+IN_OFF: tw=0, 2000=2, 2600=4)
 TMP_BUF    = $3610      ; $3610..$361F: 当前目录项 16 字节 (0..1=inode, 2..15=文件名)
 MSG_BUF    = $3620      ; $3620..$363F: 文件大小弹窗文本缓冲
 DIR_BUF    = $3800      ; $3800..$39FF: 512 字节目录页缓存
@@ -71,7 +72,6 @@ START:
         STA     $03B3           ; 启用光标显示 (bit7=0)
         STA     $03B6           ; 复位光标闪烁状态
         STA     $03EB           ; 默认光标回调 (INT $C707)
-        STA     $065F           ; 清除弹窗嵌套计数 (防 INT $CA12 报 Error)
         LDX     #$0A            ; 清 $0388..$0392 显示控制区
 @clr_d: STA     $0388,X
         DEX
@@ -87,6 +87,10 @@ START:
         LDA     $FFFE           ; IRQ 向量低字节: NC2600=$67, NC2000/tw=$2E
         CMP     #$67
         BNE     @chk_tw
+        LDA     #$00
+        STA     $0661           ; NC2600: 清弹窗嵌套计数
+        LDA     #$04
+        STA     IN_OFF          ; NC2600: $CB08 参数在 $0614..$0616
         LDA     #$01
         STA     SYS_SHIFT
         LDA     #$D6            ; NC2600: FS_BASE = $08D6
@@ -95,9 +99,16 @@ START:
         LDA     $E079           ; NC2000=$0C, NC2000tw=$44
         CMP     #$44
         BNE     @is_2k
+        LDA     #$00
+        STA     $064D           ; NC2000tw: 清弹窗嵌套计数
+        STA     IN_OFF          ; NC2000tw: $CB08 参数在 $0610..$0612
         LDA     #$AC            ; NC2000tw: FS_BASE = $08AC
         BNE     @set_base
 @is_2k:
+        LDA     #$00
+        STA     $065F           ; NC2000: 清弹窗嵌套计数
+        LDA     #$02
+        STA     IN_OFF          ; NC2000: $CB08 参数在 $0612..$0614
         LDA     #$BE            ; NC2000: FS_BASE = $08BE
 @set_base:
         STA     FS_BASE_LO
@@ -518,7 +529,6 @@ INPUT_NAME:
         STA     $03B3           ; 启用光标显示 (bit7=0)
         STA     $03B6           ; 复位光标闪烁状态
         STA     $03EB           ; 默认光标回调 (INT $C707)
-        STA     $065F           ; 清除弹窗嵌套计数 (防 INT $CA12 报 Error)
         INT     $C72A           ; 清文本缓冲 (同时将 $02D4.. 填 0)
         INT     $C723           ; 清反白属性位图 $0396..$03AF (避免残留列表高亮黑条!)
         INT     $C729           ; 清 LCD
@@ -555,11 +565,13 @@ INPUT_NAME:
         JMP     @pref_done
 @pf_z:  LDY     #$00
 @pref_done:
-        STY     $0612           ; 光标放在初始名字末尾
+        LDX     IN_OFF          ; tw=$0610, 2000=$0612, 2600=$0614
+        TYA
+        STA     $0610,X         ; 光标放在初始名字末尾
         LDA     #$14
-        STA     $0613           ; 输入区起始偏移 $14 ($02D4, 第 2 行)
+        STA     $0611,X         ; 输入区起始偏移 $14 ($02D4, 第 2 行)
         LDA     #$21
-        STA     $0614           ; 全输入法 + 无帮助指针
+        STA     $0612,X         ; 全输入法 + 无帮助指针
         LDA     $0391
         AND     #$FE
         STA     $0391
