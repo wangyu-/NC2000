@@ -362,6 +362,7 @@ CHK_F1:
         STA     DST
         LDA     #>STR_DIR
         STA     DST+1
+        LDA     #$00            ; 0 = 空白输入
         JSR     INPUT_NAME
         BCS     @in_esc
         LDA     #$1C            ; 新目录名 -> $121C..$122B
@@ -390,16 +391,21 @@ CHK_F1:
         BNE     @ren_go
         JMP     KEY_LOOP
 @ren_go:
+        ; 先读出原文件名到 TMP_BUF, 预填到输入缓冲供编辑
+        SEC
+        SBC     #$01
+        JSR     READ_ENT
         LDA     #<STR_REN
         STA     DST
         LDA     #>STR_REN
         STA     DST+1
+        LDA     #$01            ; 1 = 预填 TMP_BUF+2 (去尾部空格)
         JSR     INPUT_NAME
         BCS     @in_esc
         LDA     SEL
         SEC
         SBC     #$01
-        JSR     READ_ENT        ; 读原 32 字节条目到 TMP_BUF, 同时设 $120D/$120E=TMP_BUF
+        JSR     READ_ENT        ; 重读原 32 字节条目并设 $120D/$120E=TMP_BUF
         JSR     CP_NAME_121C    ; 旧名 -> $121C..$122B
         LDA     #<(TMP_BUF+2)
         STA     DST
@@ -411,30 +417,67 @@ CHK_F1:
         JMP     RELOAD
 
 ; ============================================================
-; 子程序: 调用 INT $C209/$C20A 输入名称 (DST=标题串; C=0成功, C=1取消)
+; 子程序: 调用 INT $C20A 输入名称
+; 入口: DST=标题串, A=0 空白 / 1 预填 TMP_BUF+2; 出口: C=0成功, C=1取消
 ; ============================================================
 INPUT_NAME:
-        LDA     #$2E            ; 清文本缓冲 ($8A2E / $8933)
+        PHA                     ; 保存预填标志
+        LDA     #$2E            ; 清文本缓冲 (同时将 $02D4.. 填 0)
         JSR     CALL_DISP
         LDA     #$2D            ; 清 LCD ($8A2D / $8932)
         JSR     CALL_DISP
         LDY     #$00
 @hdr:   LDA     (DST),Y
-        BEQ     @init_in
+        BEQ     @pref_chk
         STA     $02C0,Y
         INY
         BNE     @hdr
 
+@pref_chk:
+        LDX     #$00            ; X = 初始长度
+        PLA                     ; 恢复预填标志 (刷新 Z, 不破坏 X)
+        BEQ     @init_in
+        ; 去掉 TMP_BUF+2..17 尾部空格, 计算有效长度 -> X
+        LDY     #$0F
+@trm:   LDA     TMP_BUF+2,Y
+        CMP     #' '
+        BNE     @trm_ok
+        DEY
+        BPL     @trm
+        BMI     @init_in        ; 全空格则长度 0
+@trm_ok:
+        INY                     ; Y = 有效长度 (1..16)
+        TYA
+        TAX
+        DEY
+@cp_pf: LDA     TMP_BUF+2,Y
+        STA     $02D4,Y
+        DEY
+        BPL     @cp_pf
+
 @init_in:
+        LDA     $0401
+        AND     #$FE
+        STA     $0401
         LDA     IS_TW
         BNE     @ime_tw
-        LDA     #$0C            ; NC1020: 右下角留空
+        STX     $05AA           ; NC1020: 光标位置 = 初始长度
+        LDA     #$14
+        STA     $05AB           ; 输入起始偏移 $14 ($02D4)
+        LDA     #$21
+        STA     $05AC           ; 全输入法 + 无帮助指针
+        LDA     #$0C            ; 右下角留空
         STA     $053A
         LDA     #$02            ; 初始中文输入法
         STA     $053B
         JMP     @ime_ok
 @ime_tw:
-        LDA     #$02            ; NC1020tw: 初始中文输入法 ($053E)
+        STX     $05AD           ; NC1020tw: 光标位置 = 初始长度
+        LDA     #$14
+        STA     $05AE           ; 输入起始偏移 $14 ($02D4)
+        LDA     #$21
+        STA     $05AF           ; 全输入法 + 无帮助指针
+        LDA     #$02            ; 初始中文输入法 ($053E)
         STA     $053E
 @ime_ok:
         LDA     #$00
@@ -446,15 +489,14 @@ INPUT_NAME:
         STA     $042E
         LDA     #$15            ; 刷新到 LCD ($8A15 / $891A)
         JSR     CALL_DISP
+        LDA     #$10
+        STA     $8A             ; 最大长度 16 字节 (放在刷屏之后防零页被改写)
 
-        LDX     #<DESC_IN
-        LDY     #>DESC_IN
-        INT     $C209           ; 系统行输入 (全包中英文/光标/退格/插入)
-@in_lp: CMP     #$1B            ; ESC 取消
+@in_lp: INT     $C20A           ; 系统行输入 (保留 $02D4 预填内容与光标)
+        CMP     #$1B            ; ESC 取消
         BEQ     @cancel
         CMP     #$0D            ; ENTER 确认 (结果在 $02D4..$02E3)
         BEQ     @ok
-        INT     $C20A           ; 继续编辑
         JMP     @in_lp
 @ok:    LDA     $02D4           ; 空输入则取消
         BEQ     @cancel
@@ -582,10 +624,6 @@ CALL_DISP:
 @dp_lo: .byte   $00
 DISP_HI:.byte   $8A
         RTS
-
-; ---- INT $C209 行输入描述符 ----
-DESC_IN:
-        .byte   $14, $10, $21   ; 第 1 行 ($02D4), 最大 16 字节, $21 = 允许全输入法且禁用提示指针
 
 ; ---- INT $C312 弹窗描述符 ----
 DESC_DEL:

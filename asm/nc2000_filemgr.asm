@@ -68,6 +68,9 @@ START:
         STA     $03BC           ; 正常文本模式
         STA     $03B1           ; 不跳过行
         STA     $03B2
+        STA     $03B3           ; 启用光标显示 (bit7=0)
+        STA     $03B6           ; 复位光标闪烁状态
+        STA     $03EB           ; 默认光标回调 (INT $C707)
         LDX     #$0A            ; 清 $0388..$0392 显示控制区
 @clr_d: STA     $0388,X
         DEX
@@ -427,6 +430,7 @@ CHK_F1:
         STA     DST
         LDA     #>STR_DIR
         STA     DST+1
+        LDA     #$00            ; 0 = 空白输入
         JSR     INPUT_NAME
         BCS     @in_esc
         ; 将输入的目录名 ($02D4, NUL 结尾, 最长 14 字节) 拷到 FS_BASE+0
@@ -451,19 +455,19 @@ CHK_F1:
         BNE     @ren_go
         JMP     KEY_LOOP
 @ren_go:
+        ; 先读出原文件名到 TMP_BUF, 预填到输入缓冲供编辑
+        SEC
+        SBC     #$01
+        JSR     SCAN_ENT
         LDA     #<STR_REN
         STA     DST
         LDA     #>STR_REN
         STA     DST+1
+        LDA     #$01            ; 1 = 预填 TMP_BUF+2
         JSR     INPUT_NAME
         BCS     @in_esc
 
-        ; 先读出原文件名到 TMP_BUF (不破坏 $02D4)
-        LDA     SEL
-        SEC
-        SBC     #$01
-        JSR     SCAN_ENT
-        JSR     CP_NAME_FS      ; 原名 -> FS_BASE+0 (NUL 结尾)
+        JSR     CP_NAME_FS      ; 原名 (TMP_BUF+2) -> FS_BASE+0 (NUL 结尾)
 
         ; 新名 ($02D4, NUL 结尾) -> FS_BASE+$8D..$9A (14 字节 NUL 填充)
         JSR     SET_FS_PTR
@@ -488,15 +492,19 @@ CHK_F1:
         JMP     RELOAD
 
 ; ============================================================
-; INPUT_NAME: 调用系统中文+英文单行编辑器 (INT $CB07 / $CB08)
-; 入口: DST/DST+1 = 提示字符串 (NUL 结尾)
+; INPUT_NAME: 调用系统中文+英文单行编辑器 (INT $CB08)
+; 入口: DST/DST+1 = 提示字符串 (NUL 结尾), A = 0 空白 / 1 预填 TMP_BUF+2
 ; 出口: CLC = 确认且非空 ($02D4, NUL 结尾); SEC = 取消或空
 ; ============================================================
 INPUT_NAME:
+        PHA                     ; 保存预填标志
         LDA     #$00
         STA     $03B1           ; 恢复全部行显示
         STA     $03B2
-        INT     $C72A           ; 清文本缓冲
+        STA     $03B3           ; 启用光标显示 (bit7=0)
+        STA     $03B6           ; 复位光标闪烁状态
+        STA     $03EB           ; 默认光标回调 (INT $C707)
+        INT     $C72A           ; 清文本缓冲 (同时将 $02D4.. 填 0)
         INT     $C729           ; 清 LCD
         LDY     #$00
 @cp_pr: LDA     (DST),Y
@@ -505,22 +513,39 @@ INPUT_NAME:
         INY
         BNE     @cp_pr
 @pr_ok:
+        LDY     #$00            ; Y = 初始光标位置 (长度)
+        PLA                     ; 恢复预填标志 (刷新 Z, 不破坏 Y)
+        BEQ     @pref_done
+@pref:  LDA     TMP_BUF+2,Y
+        BEQ     @pref_done
+        STA     $02D4,Y
+        INY
+        CPY     #$0E
+        BCC     @pref
+@pref_done:
+        STY     $0612           ; 光标放在初始名字末尾
+        LDA     #$14
+        STA     $0613           ; 输入区起始偏移 $14 ($02D4, 第 2 行)
+        LDA     #$21
+        STA     $0614           ; 全输入法 + 无帮助指针
+        LDA     $0391
+        AND     #$FE
+        STA     $0391
         LDA     #$FF
         STA     $03AF
         STA     $03B0
-        INT     $C719           ; 先把提示行刷到屏幕
+        INT     $C719           ; 把提示行与预填内容刷到屏幕
+        LDA     #$0E
+        STA     $8A             ; 最大长度 14 字节 (放在 INT $C719 之后防零页被改写)
         LDA     #$15
         STA     $0448           ; 输入法右下角提示串索引 ($15 = 空白)
         LDA     #$02
         STA     $0445           ; 默认拼音输入法 (可切换英/数/符号/五笔等)
-        LDX     #<DESC_IN
-        LDY     #>DESC_IN
-        INT     $CB07           ; 启动单行编辑 (输入区 $02D4 第2行, 最长 14 字节)
-@in_lp: CMP     #$1B            ; ESC 取消
+@in_lp: INT     $CB08           ; 单行编辑 (保留 $02D4 预填内容与光标 $0612)
+        CMP     #$1B            ; ESC 取消
         BEQ     @cancel
         CMP     #$0D            ; Enter 确认
         BEQ     @ok
-        INT     $CB08           ; 忽略其他功能键, 继续编辑
         JMP     @in_lp
 @ok:
         LDA     #$FF
@@ -786,9 +811,6 @@ CALL_FS_SHIFT:
 ; ============================================================
 ; 数据与对话框描述符 (GBK 编码)
 ; ============================================================
-DESC_IN:
-        .byte   $14, $0E, $21           ; 起始偏移 $14(第2行 $02D4), 最长14字节, 全输入法+无帮助
-
 DESC_DEL:
         .byte   $80
         .word   STR_DEL
