@@ -71,6 +71,7 @@ START:
         STA     $03B3           ; 启用光标显示 (bit7=0)
         STA     $03B6           ; 复位光标闪烁状态
         STA     $03EB           ; 默认光标回调 (INT $C707)
+        STA     $065F           ; 清除弹窗嵌套计数 (防 INT $CA12 报 Error)
         LDX     #$0A            ; 清 $0388..$0392 显示控制区
 @clr_d: STA     $0388,X
         DEX
@@ -504,6 +505,7 @@ INPUT_NAME:
         STA     $03B3           ; 启用光标显示 (bit7=0)
         STA     $03B6           ; 复位光标闪烁状态
         STA     $03EB           ; 默认光标回调 (INT $C707)
+        STA     $065F           ; 清除弹窗嵌套计数 (防 INT $CA12 报 Error)
         INT     $C72A           ; 清文本缓冲 (同时将 $02D4.. 填 0)
         INT     $C729           ; 清 LCD
         LDY     #$00
@@ -516,12 +518,28 @@ INPUT_NAME:
         LDY     #$00            ; Y = 初始光标位置 (长度)
         PLA                     ; 恢复预填标志 (刷新 Z, 不破坏 Y)
         BEQ     @pref_done
-@pref:  LDA     TMP_BUF+2,Y
-        BEQ     @pref_done
-        STA     $02D4,Y
+        ; 先找到 NUL 或 14 字节结尾, 再去掉尾部空格
+@pf_ln: LDA     TMP_BUF+2,Y
+        BEQ     @pf_trm
         INY
         CPY     #$0E
-        BCC     @pref
+        BCC     @pf_ln
+@pf_trm:
+        DEY
+        BMI     @pf_z
+        LDA     TMP_BUF+2,Y
+        CMP     #' '
+        BEQ     @pf_trm
+        INY                     ; Y = 有效长度 (1..14)
+        STY     CUR_ITEM
+        DEY
+@pref:  LDA     TMP_BUF+2,Y
+        STA     $02D4,Y
+        DEY
+        BPL     @pref
+        LDY     CUR_ITEM
+        JMP     @pref_done
+@pf_z:  LDY     #$00
 @pref_done:
         STY     $0612           ; 光标放在初始名字末尾
         LDA     #$14
@@ -821,8 +839,8 @@ DESC_DEL:
 DESC_SIZE:
         .byte   $80
         .word   MSG_BUF
-        .byte   $0A, $14                ; 弹窗坐标 (x=10, y=20)
-        .byte   $12, $02                ; 宽18, 高2
+        .byte   $06, $14                ; 弹窗坐标 (x=6, y=20)
+        .byte   $11, $02                ; 宽17, 高2 (x+w*8+16-(x&7)=152 < 159)
         .word   DLG_FLG
 
 DLG_FLG:
