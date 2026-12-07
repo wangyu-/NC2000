@@ -374,13 +374,7 @@ void handle_cmd(string str){
 			copy_to_addr(0x3000, asm_buf_nc1020_filemgr, sizeof(asm_buf_nc1020_filemgr));
 		}
 		else if(nc2000mode){
-			if(is_nc2600_rom()){
-				uint8_t buf[]={0x00,0x27,0x05,0x18,0x90,0xfa};
-				copy_to_addr(0x3000, buf, sizeof buf);
-			}else{
-				uint8_t buf[]={0x00,0x28,0x05,0x18,0x90,0xfa};
-				copy_to_addr(0x3000, buf, sizeof buf);
-			}
+			copy_to_addr(0x3000, asm_buf_nc2000_filemgr, sizeof(asm_buf_nc2000_filemgr));
 		}
 		else if(nc3000mode){
 				uint8_t buf[]={0x00,0x28,0x05,0x18,0x90,0xfa};
