@@ -16,11 +16,6 @@ public:
     int &SP;
     int &PC;
 
-    //simulate a delay after mI is cleared, which is seen on some old 6502 CPUs
-    //to improve compatiblity with CLI + RTI  (CLI followed by RTI immediately)
-    // (not 100% sure if this is real wqx hardware behavior)
-    int mi_clear_delay=0; 
-
     CPUInterface();
     CPUInterface(C6502 *cpu);
 
@@ -30,7 +25,8 @@ public:
 	void irq_now();//only used for old code
     int P();
 
-    bool I();
+    bool I(); //the I flag
+    bool effective_I(); // the effective I flag, considering the delayed effect of CLI/SEI/PLP
 
     void set_irq_mode(IrqMode mode){
         irq_mode = mode;
@@ -50,6 +46,12 @@ public:
 
     //only for w65c02
     int cycle=0;
+    // Emulated the delay of CLI($58)/SEI($78)/PLP($28) when updating the I flag
+    // The change of I is delayed for an instruction
+    // (RTI($40) is not affected and takes effect immediately in next instruction)
+    // (currently only implemented in handypsp cpu)
+    bool &effective_i;
+
 };
 
 extern CPUInterface* cpu;

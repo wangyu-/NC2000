@@ -162,7 +162,7 @@ void cpu_run3(){
 			need_wait=true;
 			//printf("need wait!!\n");
 		}
-		if(!need_wait||(cpu->P()&4)==0)
+		if(!need_wait||(!cpu->I() && !cpu->effective_I()))
 		{
 			if(cmd=="file_manager"||cmd=="put"||cmd=="get"){
 				ram_io[0x05]=(ram_io[0x05]&0x1f)|(3<<5); //set cks to highest

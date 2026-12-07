@@ -68,6 +68,9 @@ void load_state(){
 		printf("using current cycles as target_cycles!\n");
 		nc2k_states.target_cycles = nc2k_states.cycles;
 	}
+	if (ret < (uint8_t*)&nc2k_states.cpu_extra.effective_i - &nc2k_states.SAVE_STATE_BEGIN + 1) {
+		nc2k_states.cpu_extra.effective_i = cpu->I();
+	}
 }
 
 void LoadNC2k(){

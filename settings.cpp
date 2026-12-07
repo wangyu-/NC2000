@@ -138,7 +138,6 @@ void process_args(int argc, char *argv[])
 		{"uart-advance", no_argument, 0, 1},
 		{"uart-timeout", required_argument, 0, 1},
 		{"baud-rate-override", required_argument, 0, 1},
-		{"mi-clear-delay", required_argument, 0, 1},
 		{"spin-wait", no_argument, 0, 1},
 		{"lcd-debug", no_argument, 0, 1},
 		{"sdl-hint-render-driver", required_argument, 0, 1},
@@ -423,9 +422,6 @@ void process_args(int argc, char *argv[])
 			else if (strcmp(long_options[option_index].name,"baud-rate-override")==0){
 				extern int baudrate_override;
 				baudrate_override = stoi(optarg);
-			}
-			else if (strcmp(long_options[option_index].name,"mi-clear-delay")==0){
-				mi_clear_delay_value = stoi(optarg);
 			}
 			else if (strcmp(long_options[option_index].name,"spin-wait")==0){
 				spin_wait = true;

@@ -13,13 +13,13 @@ CPUInterface *cpu;
 unsigned char illegal_op_byte[256];
 unsigned char illegal_op_cycle[256];
 
-CPUInterface::CPUInterface():A(mA), X(mX), Y(mY), SP(mSP), PC(mPC) {
+CPUInterface::CPUInterface():A(mA), X(mX), Y(mY), SP(mSP), PC(mPC), effective_i(nc2k_states.cpu_extra.effective_i){
 	printf("using handypsp cpu\n");
 	version = CPU_HANDYPSP;
 	//CpuInitialize();
 };
 
-CPUInterface::CPUInterface(C6502 *cpu) :A(cpu->A), X(cpu->X), Y(cpu->Y), SP(cpu->SP), PC(cpu->PC) {
+CPUInterface::CPUInterface(C6502 *cpu) :A(cpu->A), X(cpu->X), Y(cpu->Y), SP(cpu->SP), PC(cpu->PC), effective_i(nc2k_states.cpu_extra.effective_i) {
 	printf("using emux cpu\n");
 	version = CPU_EMUX;
 	cpu_impl_emux = cpu;
@@ -27,12 +27,10 @@ CPUInterface::CPUInterface(C6502 *cpu) :A(cpu->A), X(cpu->X), Y(cpu->Y), SP(cpu-
 };
 
 void CPUInterface::reset(){
-	mi_clear_delay=0;
-
 	if(version==CPU_EMUX) return cpu_impl_emux->reset();
 
 	CpuInitialize();
-	
+	effective_i = mI;
 }
 
 bool CPUInterface::irq_pending() {
@@ -85,26 +83,26 @@ int CPUInterface::execute(int max_cycles){
     if(g_nmi){
         g_nmi = false;
         cycle+=CpuExecuteNMI();
+        effective_i = mI;
     }
 
     do{
-		if(mi_clear_delay){
-			mi_clear_delay--;
-		}else if (irq_pending() && !mI){
+		if (irq_pending() && !effective_i){
 			g_irq = false;
 			if(enable_dyn_debug_next_n||enable_dyn_debug||enable_debug_pc) printf("execute irq!!!!!!!\n");
 			cycle+=CpuExecuteIRQ();
-			//cycle+=1;
+			effective_i = mI;
 		}
 
 		void debug_pc();
 		debug_pc();
-		//if(g_wai) {cycle=max_cycles;if(cycle<=0) cycle=dummy_cycles;break;}
+
 		bool old_mi=mI;
 		cycle += CpuExecuteOP();
-		if(old_mi==true && mI==false && mOpcode != 0x40) { // CLI(0x58)/PLP(0x28) delay 1 op; RTI(0x40) takes effect immediately
-			mi_clear_delay=mi_clear_delay_value;
-		}
+		// CLI($58)/SEI($78)/PLP($28) update I after the end-of-instruction IRQ poll (1-op delay);
+		// RTI($40) and all other ops take effect immediately.
+		bool delayed_i = (mOpcode == 0x58 || mOpcode == 0x78 || mOpcode == 0x28);
+		effective_i = delayed_i ? old_mi : mI;
     }while(cycle<=max_cycles);
 
 	int res=cycle;
@@ -123,10 +121,11 @@ void CPUInterface::irq_now() {
 	assert(irq_mode == IrqMode::IRQ_NOW_OR_LATCHED);
 	if(version==CPU_EMUX) return cpu_impl_emux->IRQ();
 
-	if(!mI) {
+	if(!effective_i) {
 		cycle+=CpuExecuteIRQ();
+		effective_i = mI;
 		//cycle+=1;
-		g_irq =false; // is this needed?
+		g_irq =false;
 	}else{
 		g_irq = true;
 	}
@@ -152,6 +151,11 @@ int CPUInterface::P() {
 bool CPUInterface::I() {
 	if(version==CPU_EMUX) return cpu_impl_emux->P & 0x04;
 	return mI;
+}
+
+bool CPUInterface::effective_I() {
+	if(version==CPU_EMUX) return cpu_impl_emux->P & 0x04;
+	return effective_i;
 }
 
 void initialize_illegal_op_tables(){

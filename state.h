@@ -199,6 +199,10 @@ struct nc2k_states_t{
 	} dsp_state;
 	//append new variable to the end if possible, so that the save state can maintain backward compatibility
 
+	struct cpu_state_extra_t {
+		bool effective_i;
+		uint8_t reserved[32];
+	}cpu_extra;
 
 	uint8_t SAVE_STATE_END; // =========END of SAVE STATE=========
 
