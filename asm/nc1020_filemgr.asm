@@ -242,14 +242,18 @@ CHK_F2:
         JMP     RELOAD
 
 ; ============================================================
-; F1 ($1C): 调用系统通用行输入中断 (INT $C209 / $C20A) 新建目录
+; ============================================================
+; F1 ($1C) 新建目录 / F4 ($1F) 改名 / 求助 ($19) 帮助
 ; ============================================================
 CHK_F1:
-        CMP     #$1C            ; F1 (插入)
+        CMP     #$1C            ; F1 (插入): 新建目录
         BEQ     @start_mk
+        CMP     #$1F            ; F4 (修改): 改名
+        BEQ     @start_ren
         CMP     #$19            ; 求助键: 调用系统内置帮助界面 (INT $C20D)
         BEQ     @show_help
         JMP     KEY_LOOP
+
 @show_help:
         LDA     #<STR_HELP
         STA     $A6
@@ -259,13 +263,67 @@ CHK_F1:
         JMP     DRAW
 
 @start_mk:
+        LDA     #<STR_DIR
+        STA     DST
+        LDA     #>STR_DIR
+        STA     DST+1
+        JSR     INPUT_NAME
+        BCS     @in_esc
+        LDA     #$1C            ; 新目录名 -> $121C..$122B
+        STA     DST
+        LDA     #$12
+        STA     DST+1
+        JSR     CP_IN_TO_DST
+        LDA     #$02
+        STA     $1219
+        LDA     #$F0
+        STA     $121A
+        LDA     #$FF
+        STA     $121B
+        STA     $122F
+        STA     $1230
+        STA     $1231
+        INT     $9301           ; 创建文件夹 (不检查结果)
+        JMP     RELOAD
+
+@in_esc:
+        JMP     DRAW
+
+@start_ren:
+        LDA     SEL             ; 不允许改名第 0 项 "../"
+        BNE     @ren_go
+        JMP     KEY_LOOP
+@ren_go:
+        LDA     #<STR_REN
+        STA     DST
+        LDA     #>STR_REN
+        STA     DST+1
+        JSR     INPUT_NAME
+        BCS     @in_esc
+        LDA     SEL
+        SEC
+        SBC     #$01
+        JSR     READ_ENT        ; 读原 32 字节条目到 TMP_BUF, 同时设 $120D/$120E=TMP_BUF
+        JSR     CP_NAME_121C    ; 旧名 -> $121C..$122B
+        LDA     #<(TMP_BUF+2)
+        STA     DST
+        LDA     #>(TMP_BUF+2)
+        STA     DST+1
+        JSR     CP_IN_TO_DST    ; 新名 -> TMP_BUF[2..17]
+        INT     $930F           ; 写回目录项实现改名 (文件与目录通用)
+        JMP     RELOAD
+
+; ============================================================
+; 子程序: 调用 INT $C209/$C20A 输入名称 (DST=标题串; C=0成功, C=1取消)
+; ============================================================
+INPUT_NAME:
         INT     $8A2E
         INT     $8A2D
-        LDX     #$00
-@hdr:   LDA     STR_DIR,X       ; "新建目录:" 写到第 0 行 $02C0
+        LDY     #$00
+@hdr:   LDA     (DST),Y
         BEQ     @init_in
-        STA     $02C0,X
-        INX
+        STA     $02C0,Y
+        INY
         BNE     @hdr
 
 @init_in:
@@ -284,43 +342,37 @@ CHK_F1:
         LDY     #>DESC_IN
         INT     $C209           ; 系统行输入 (全包中英文/光标/退格/插入)
 @in_lp: CMP     #$1B            ; ESC 取消
-        BEQ     @in_esc
+        BEQ     @cancel
         CMP     #$0D            ; ENTER 确认 (结果在 $02D4..$02E3)
-        BEQ     @in_ok
+        BEQ     @ok
         INT     $C20A           ; 继续编辑
         JMP     @in_lp
-@in_esc:
-        JMP     DRAW
+@ok:    LDA     $02D4           ; 空输入则取消
+        BEQ     @cancel
+        CLC
+        RTS
+@cancel:
+        SEC
+        RTS
 
-@in_ok:
-        LDA     $02D4           ; 空输入则取消
-        BEQ     @in_esc
-        LDX     #$00
-@cp_in: LDA     $02D4,X
-        BEQ     @pad_sp
-        STA     $121C,X
-        INX
-        CPX     #$10
-        BNE     @cp_in
-        BEQ     @do_mk
-@pad_sp:
-        LDA     #' '
-@pad_l: STA     $121C,X
-        INX
-        CPX     #$10
-        BNE     @pad_l
-@do_mk:
-        LDA     #$02
-        STA     $1219
-        LDA     #$F0
-        STA     $121A
-        LDA     #$FF
-        STA     $121B
-        STA     $122F
-        STA     $1230
-        STA     $1231
-        INT     $9301           ; 创建文件夹 (不检查结果)
-        JMP     RELOAD
+; ============================================================
+; 子程序: 将 $02D4..$02E3 拷贝到 (DST)[0..15] 并补空格
+; ============================================================
+CP_IN_TO_DST:
+        LDY     #$00
+@cp:    LDA     $02D4,Y
+        BEQ     @pad
+        STA     (DST),Y
+        INY
+        CPY     #$10
+        BNE     @cp
+        RTS
+@pad:   LDA     #' '
+@pl:    STA     (DST),Y
+        INY
+        CPY     #$10
+        BNE     @pl
+        RTS
 
 ; ============================================================
 ; 在文件上按输入: 用 INT $8A35 转十进制并调用 INT $C312 弹窗显示
@@ -423,12 +475,14 @@ MODE_02:
 ; ---- 字符串 ----
 STR_DIR:
         .byte   $D0, $C2, $BD, $A8, $C4, $BF, $C2, $BC, ':', $00 ; "新建目录:" (GBK)
+STR_REN:
+        .byte   $D0, $C2, $C3, $FB, $B3, $C6, ':', $00 ; "新名称:" (GBK)
 STR_SZ:
         .byte   $B4, $F3, $D0, $A1, ':', $00 ; "大小:" (GBK)
 STR_DEL:
         .byte   "   ", $C8, $B7, $CA, $B5, $C9, $BE, $B3, $FD, $00, $00 ; "   确实删除" (GBK, 双0结尾)
 STR_HELP:
         .byte   "===== ", $CE, $C4, $BC, $FE, $B9, $DC, $C0, $ED, " =====", $00 ; "===== 文件管理 =====" (20B)
-        .byte   "F1: ", $D0, $C2, $BD, $A8, $C4, $BF, $C2, $BC, $00 ; "F1: 新建目录" (12B)
+        .byte   "F1:", $BD, $A8, $C4, $BF, $C2, $BC, "  F4:", $B8, $C4, $C3, $FB, $00 ; "F1:建目录  F4:改名" (18B)
         .byte   "F2: ", $C9, $BE, $B3, $FD, $CE, $C4, $BC, $FE, $BB, $F2, $C4, $BF, $C2, $BC, $00 ; "F2: 删除文件或目录" (18B)
         .byte   $B1, $D8, $D0, $EB, $CA, $C7, $BF, $D5, $C4, $BF, $C2, $BC, $B2, $C5, $C4, $DC, $C9, $BE, $B3, $FD, $00, $00 ; "必须是空目录才能删除" (20B, 双0结尾)
