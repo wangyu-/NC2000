@@ -744,11 +744,11 @@ SCAN_ENT:
         CPX     #$FF
         BEQ     @done
 @not_end:
-        ; $0000 或 $0001 = 已删除/空槽
+        ; $0000 = 空槽 (不跳过 $0001: $0001 是隐藏的 "系统/" 目录!)
         CMP     #$00
         BNE     @chk_bm
-        CPX     #$02
-        BCC     @next_sl
+        CPX     #$00
+        BEQ     @next_sl
 
 @chk_bm:
         ; 检查 inode 位图 (INT $0520 / $051F): BCS 表示已删除
