@@ -361,3 +361,7 @@ inline bool fileExists(const std::string& name) {
 }
 
 void spin_iterations(int iterations);
+
+inline uint16_t read_u16(uint8_t* addr){
+    return addr[0] | (addr[1] << 8);    
+}
