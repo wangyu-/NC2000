@@ -207,8 +207,8 @@ string translate_cmd_alias(string name){
 	//if(name=="ss") name="save_state";
 	if(name=="ds"||name=="del_state") name="delete_state";
 	if(name=="f") name="file_manager";
-	if(name=="cf"||name=="create_dir") name="create_folder";
-	if(name=="cfh"||name=="create_dir_hex") name="create_folder_hex";
+	if(name=="cf"||name=="create_dir"||name=="mkdir") name="create_folder";
+	if(name=="cfh"||name=="create_dir_hex"||name=="mkdir_hex") name="create_folder_hex";
 	if(name=="st") name="sync_time";
 	if(name=="sp") name="speed";
 	if(name=="ed"||name=="ec"||name=="modify") name="edit";
