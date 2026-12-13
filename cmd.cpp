@@ -208,8 +208,8 @@ string translate_cmd_alias(string name){
 	//if(name=="ss") name="save_state";
 	if(name=="ds"||name=="del_state") name="delete_state";
 	if(name=="f") name="file_manager";
-	if(name=="cf"||name=="create_dir"||name=="mkdir") name="create_folder";
-	if(name=="cfh"||name=="create_dir_hex"||name=="mkdir_hex") name="create_folder_hex";
+	if(name=="cf"||name=="create_dir"||name=="create_folder"||name=="md") name="mkdir";
+	if(name=="cfh"||name=="create_dir_hex"||name=="create_folder_hex"||name=="mdh") name="mkdir_hex";
 	if(name=="st") name="sync_time";
 	if(name=="sp") name="speed";
 	if(name=="ed"||name=="ec"||name=="modify") name="edit";
@@ -377,70 +377,63 @@ void handle_cmd(string str){
 			copy_to_addr(0x3000, asm_buf_nc2000_filemgr, sizeof(asm_buf_nc2000_filemgr));
 		}
 		else if(nc3000mode){
-				uint8_t buf[]={0x00,0x28,0x05,0x18,0x90,0xfa};
-				copy_to_addr(0x3000, buf, sizeof buf);
+			copy_to_addr(0x3000, asm_buf_nc3000_filemgr, sizeof(asm_buf_nc3000_filemgr));
 		}else{
+			printf("not supported\n");
 			return;
 		}
 		cpu->PC=0x3000;
 		return;
 	}
 
-	if(cmds[0]=="create_folder" || cmds[0]=="create_folder_hex"){
+	if(cmds[0]=="mkdir" || cmds[0]=="mkdir_hex"){
 			if(cmds.size()<2){
 				printf("not enough argument\n");
 				return;
 			}
-			//printf("<pc=%x>\n",cpu->PC);
-			cpu->PC=0x3000;
 			string dir_name=cmds[1];
-			if(cmds[0]=="create_dir_hex"|| cmds[0]=="create_folder_hex"){
+			if(cmds[0]=="mkdir_hex"){
 				dir_name=HexToBytes(dir_name);
 			}
 			if(nc1020mode){
-				copy_to_addr(0x121c, (uint8_t*)(dir_name+"                    ").c_str(), 16);
-				Peek16(0x1219)=0x02;
-				Peek16(0x121A)=0xF0; 
-				Peek16(0x121B)=0xFF;
-				Peek16(0x122F)=0xFF;
-				Peek16(0x1230)=0xFF; 
-				Peek16(0x1231)=0xFF;  
+				while(dir_name.size()< 16) dir_name.push_back(' ');
+			}else {
+				while(dir_name.size()> 14) dir_name.pop_back();
+			}
+			if(nc1020mode){
+				copy_to_addr(0x121c, (uint8_t*)dir_name.c_str(), 16);
 				if(nc1020tw_mode){
-					uint8_t buf[]={0x00,0x01,0x10,0x00,0x04,0x83,0x18,0x90,0xfa};
-					copy_to_addr(0x3000, buf, sizeof buf);
+					copy_to_addr(0x3000, asm_buf_nc1020tw_mkdir, sizeof(asm_buf_nc1020tw_mkdir));
 				}else {
-					uint8_t buf[]={0x00,0x01,0x93,0x00,0x04,0x83,0x18,0x90,0xfa};
-					copy_to_addr(0x3000, buf, sizeof buf);
+					copy_to_addr(0x3000, asm_buf_nc1020_mkdir, sizeof(asm_buf_nc1020_mkdir));
 				}
 
 			}
-			if(nc2000mode){
+			else if(nc2000mode){
 				set_warm_reset_flag();
 				if(is_nc2600_rom()){
+					if(debug_level>=1) printf("is nc2600 rom\n");
 					copy_to_addr(0x08d6, (uint8_t*)dir_name.c_str(), dir_name.size()+1);
-					//Peek16(0x0912)=0x02; //not really useful?
-					uint8_t buf[]={0x00,0x0b,0x05,0x00,0x01,0xc0};
-					copy_to_addr(0x3000, buf, sizeof buf);
+				}else if(is_nc2000_rom()){
+					if(debug_level>=1) printf("is nc2000 rom\n");
+					copy_to_addr(0x08be, (uint8_t*)dir_name.c_str(), dir_name.size()+1);
+				}else if(is_nc2000tw_rom()){
+					if(debug_level>=1) printf("is nc2000tw rom\n");
+					copy_to_addr(0x08ac, (uint8_t*)dir_name.c_str(), dir_name.size()+1);
 				}else{
-					if(is_nc2000_rom()){
-						if(debug_level>=1) printf("is nc2000 rom\n");
-						copy_to_addr(0x08be, (uint8_t*)dir_name.c_str(), dir_name.size()+1);
-					}else{
-						if(debug_level>=1) printf("is nc2000tw rom\n");
-						copy_to_addr(0x08ac, (uint8_t*)dir_name.c_str(), dir_name.size()+1);
-					}
-					uint8_t buf[]={0x00,0x0b,0x05,0x00,0x01,0xc0};
-					copy_to_addr(0x3000, buf, sizeof buf);
+					printf("not supported\n");
+					return ;
 				}
+				copy_to_addr(0x3000, asm_buf_nc2000_mkdir, sizeof(asm_buf_nc2000_mkdir));
 			}
-
-			if(nc3000mode){
+			else if(nc3000mode){
 					copy_to_addr(0x088d, (uint8_t*)dir_name.c_str(), dir_name.size()+1);
-					/* (AI written)
-					 * 和 put 一样，mkdir 之后要 INT $051C(InodeReclaimAll) 才提交 */
-					uint8_t buf[]={0x00,0x0b,0x05,0x00,0x1c,0x05,0x00,0x28,0x05,0x18,0x90,0xfa};
-					copy_to_addr(0x3000, buf, sizeof buf);	
+					copy_to_addr(0x3000, asm_buf_nc3000_mkdir, sizeof(asm_buf_nc3000_mkdir));	
+			}else{
+				printf("not supported\n");
+				return;
 			}
+			cpu->PC=0x3000;
 			return;
 	}
 
