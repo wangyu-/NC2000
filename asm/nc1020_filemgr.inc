@@ -41,7 +41,13 @@ DISP_SKIP_ROW2 = $0430  ; 行跳过掩码 2
 DISP_SKIP_ROW3 = $0431  ; 行跳过掩码 3
 SCROLL_ENABLE  = $0433  ; 滚动条使能 ($FF)
 
-; ---- 文件系统参数区 ($120D..$1231, NC1020 / NC1020tw 相同) ----
+; ---- 文件系统参数区 ($1200..$1231, NC1020 / NC1020tw 相同) ----
+FS_BLK_ID_LO  = $1200   ; SYS_FIND_BLK 输入: 逻辑 ID
+FS_BLK_ID_HI  = $1201
+FS_BLK_IDX_LO = $1202   ; SYS_FIND_BLK 输入: 块序号 (0)
+FS_BLK_IDX_HI = $1203
+FS_BLK_PHY_LO = $1204   ; SYS_FIND_BLK 输出: 物理块号
+FS_BLK_PHY_HI = $1205
 FS_BUF_LO  = $120D      ; 读写/目录项缓冲指针低字节
 FS_BUF_HI  = $120E      ; 读写/目录项缓冲指针高字节
 FS_SIZE_LO = $1211      ; SYS_FSIZE 返回的文件大小低字节
@@ -55,6 +61,8 @@ FS_NAME    = $121C      ; $121C..$122B: 16 字节空格补齐文件名
 FS_TAIL0   = $122F      ; 目录项尾部 3 个保留字节
 FS_TAIL1   = $1230
 FS_TAIL2   = $1231
+FS_CWD_PHY = $13DA      ; $13DA..$13DB: 当前目录物理块号 (NC1020 / NC1020tw 相同)
+FS_CWD_ID  = $13DC      ; $13DC..$13DF: 当前目录逻辑 ID (2B) + 属性 (2B)
 
 ; ---- 系统调用中断号 ----
 SYS_CREATE    = FS_INT_BASE + $01 ; 创建目录/文件 ($9301 / $1001)
@@ -110,6 +118,9 @@ MSG_BUF  = $3530        ; $3530..$354F: 文件大小弹窗文本缓冲
 ; 入口: 硬件/系统状态清理
 ; ============================================================
 START:
+        LDX     #$F8            ; 重置硬件栈指针, 防止重复调出 filemgr 导致栈溢出
+        TXS
+        CLD
         LDA     IO_STOP_T0      ; 停止 Timer0
         LDA     IO_STOP_T1      ; 停止 Timer1
         LDA     #$00
@@ -122,7 +133,46 @@ START:
         STA     DISP_SKIP_ROW1  ; 不跳过行
         STA     DISP_SKIP_ROW2
 
-        INT     SYS_CLOSE_ALL   ; 关闭所有已打开的文件
+        ; 保存当前目录逻辑 ID + 属性 ($13DC..$13DF, 4 字节)
+        LDX     #$03
+@save_cwd:
+        LDA     FS_CWD_ID,X
+        STA     TMP_BUF,X
+        DEX
+        BPL     @save_cwd
+
+        INT     SYS_CLOSE_ALL   ; 关闭所有已打开的文件 (顺便将当前目录兜底设为根目录)
+
+        ; 若原本不在根目录 (ID != $0000), 按逻辑 ID 重查最新物理块号
+        LDA     TMP_BUF
+        ORA     TMP_BUF+1
+        BEQ     @cwd_done       ; 原本就是根目录, 直接用 SYS_CLOSE_ALL 设好的值
+        LDA     TMP_BUF
+        STA     FS_BLK_ID_LO
+        LDA     TMP_BUF+1
+        STA     FS_BLK_ID_HI
+        LDA     #$00
+        STA     FS_BLK_IDX_LO
+        STA     FS_BLK_IDX_HI
+        LDA     $0F             ; 切换零页到 FS 专用页 ($04)
+        PHA
+        LDA     #$04
+        STA     $0F
+        INT     SYS_FIND_BLK    ; ($1200/$1201, 0) -> $1204/$1205, C=1 表示失效
+        PLA
+        STA     $0F             ; 恢复零页 (PLA/STA 不影响 C)
+        BCS     @cwd_done       ; 查找失败则安全退回根目录
+        LDA     FS_BLK_PHY_LO
+        STA     FS_CWD_PHY
+        LDA     FS_BLK_PHY_HI
+        STA     FS_CWD_PHY+1
+        LDX     #$03
+@rest_cwd:
+        LDA     TMP_BUF,X
+        STA     FS_CWD_ID,X
+        DEX
+        BPL     @rest_cwd
+@cwd_done:
 
 ; ============================================================
 ; 重载当前目录 (传 $FA 给 SYS_READ_ENT 直接取总数)
