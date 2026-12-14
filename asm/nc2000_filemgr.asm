@@ -9,4 +9,4 @@ SYS_EDIT      = $CB08
 SYS_NAND_READ = $0506
 SYS_OPEN      = $0515
 
-.include "nc2k3k_filemgr_common.inc"
+.include "nc2k3k_filemgr.inc"

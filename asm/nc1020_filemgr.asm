@@ -8,4 +8,4 @@ IN_BASE          = $05AA
 IME_HINT_IDX     = $053A
 IME_MODE         = $053B
 
-.include "nc1020_filemgr_common.inc"
+.include "nc1020_filemgr.inc"
