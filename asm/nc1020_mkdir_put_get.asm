@@ -23,3 +23,4 @@ PREVENT_SHUTDOWN1 = $046E
 PREVENT_SHUTDOWN2 = $04AE
 
 .include "nc1020_common.inc"
+.include "nc1k2k_reboot.inc"

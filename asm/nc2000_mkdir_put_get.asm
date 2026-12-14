@@ -19,3 +19,4 @@ PREVENT_SHUTDOWN= $03F6
 PATH_PTR= $08BE
 
 .include "nc2k3k_common.inc"
+.include "nc1k2k_reboot.inc"

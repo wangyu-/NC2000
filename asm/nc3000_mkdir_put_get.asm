@@ -1,5 +1,3 @@
-NC3000 = 1
-
 LEN_LOW = $08C6
 LEN_HIGH = LEN_LOW+1
 FILE_HANDLE = LEN_HIGH+1 ;$08C8
@@ -21,3 +19,4 @@ PREVENT_SHUTDOWN= $03F6
 PATH_PTR= $088D
 
 .include "nc2k3k_common.inc"
+.include "nc3k_reboot.inc"
