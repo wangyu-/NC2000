@@ -19,7 +19,6 @@ MKDIR_START:
     STA ATTR1            ; 属性1: bit3=0 表示目录
     LDA #$FF
     STA ATTR2           ; 属性2: 默认权限 ($FF)
-    LDA #$FF
     STA TAIL_RES0       ; 目录项尾部 3 个保留字节填 $FF
     STA TAIL_RES1
     STA TAIL_RES2

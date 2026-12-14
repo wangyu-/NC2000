@@ -632,7 +632,7 @@ void handle_cmd(string str){
 					copy_to_addr(read_u16(asm_buf_nc2000tw_mkdir_put_get), (uint8_t*)target.c_str(), target.size()+1);
 					copy_to_addr(0x3000,asm_buf_nc2000tw_mkdir_put_get,sizeof(asm_buf_nc2000tw_mkdir_put_get));
 				}else {
-					printf("unknow nc2000 rom\n");
+					printf("unknown nc2000 rom\n");
 					return ;
 				}
 				cpu->PC=0x3013;
