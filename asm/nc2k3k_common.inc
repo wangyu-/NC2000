@@ -13,10 +13,12 @@ JMP MKDIR_START
 JMP PUT_START
 JMP GET_START
 MKDIR_START:
+    JSR CLEAR
     INT SYS_MKDIR
     JMP REBOOT
 
 PUT_START:
+    JSR CLEAR
     INT SYS_CLOSE_ALL
     LDA #$70
     STA OPEN_MODE
@@ -74,6 +76,7 @@ PUT_START:
     JMP REBOOT
 
 GET_START:
+    JSR CLEAR
     INT SYS_CLOSE_ALL
     LDA #$80 ; open mode
     STA OPEN_MODE
@@ -122,6 +125,14 @@ GET_START:
     LDA #$0
     STA DUMMY_IO  ;indicate dummy io close
     JMP REBOOT
+
+CLEAR:
+    CLD
+    LDA $04             ; 停止 Timer0
+    LDA $06             ; 停止 Timer1
+    LDA #$00
+    STA $14             ; 停止 TimerA / TimerB
+    RTS
 
 REBOOT:
 .ifdef NC3000

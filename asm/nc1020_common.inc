@@ -13,6 +13,7 @@ JMP MKDIR_START
 JMP PUT_START
 JMP GET_START
 MKDIR_START:
+    JSR CLEAR
     LDA #$02
     STA FILE_TYPE       ; 类型/标志: 普通目录用 $02
     LDA #$F0
@@ -26,6 +27,7 @@ MKDIR_START:
     JMP REBOOT
 
 PUT_START:
+    JSR CLEAR
     ;INT SYS_CLOSE_ALL  ; cannot use, because it resets current dir
     LDA #$61
     STA FILE_TYPE       ; 文件类型/标志
@@ -88,6 +90,7 @@ PUT_START:
     JMP REBOOT
 
 GET_START:
+    JSR CLEAR
     ;INT SYS_CLOSE_ALL  ; cannot use, because this resets current dir
     LDA #$00
     STA OPEN_MODE
@@ -140,6 +143,14 @@ GET_START:
     LDA #$0
     STA DUMMY_IO  ;indicate dummy io close
     JMP REBOOT
+
+CLEAR:
+    CLD
+    LDA $04             ; 停止 Timer0
+    LDA $06             ; 停止 Timer1
+    LDA #$00
+    STA $14             ; 停止 TimerA / TimerB
+    RTS
 
 REBOOT:
     LDA #$01

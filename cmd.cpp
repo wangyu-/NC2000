@@ -420,6 +420,7 @@ void handle_cmd(string str){
 				cpu->PC=0x3010;
 			}
 			else if(nc2000mode||nc3000mode){
+				while(dir_name.size() > 56) dir_name.pop_back();
 				if(nc3000mode){
 					copy_to_addr(read_u16(asm_buf_nc3000_mkdir_put_get), (uint8_t*)dir_name.c_str(), dir_name.size()+1);
 					copy_to_addr(0x3000, asm_buf_nc3000_mkdir_put_get, sizeof(asm_buf_nc3000_mkdir_put_get));
@@ -517,6 +518,7 @@ void handle_cmd(string str){
 			if(cmds.size()>2) target=cmds[2];
 			file_name_for_write=target;
 			if(nc2000mode||nc3000mode){
+				while(src.size() > 56) src.pop_back();
 				if(nc3000mode){
 					copy_to_addr(read_u16(asm_buf_nc3000_mkdir_put_get), (uint8_t*)src.c_str(), src.size()+1);
 					copy_to_addr(0x3000, asm_buf_nc3000_mkdir_put_get, sizeof(asm_buf_nc3000_mkdir_put_get));
@@ -629,6 +631,7 @@ void handle_cmd(string str){
 				}
 				cpu->PC=0x3013;
 			}else if(nc2000mode||nc3000mode){
+				while(target.size() > 56) target.pop_back();
 				if(nc3000mode){
 					copy_to_addr(read_u16(asm_buf_nc3000_mkdir_put_get), (uint8_t*)target.c_str(), target.size()+1);
 					copy_to_addr(0x3000,asm_buf_nc3000_mkdir_put_get,sizeof(asm_buf_nc3000_mkdir_put_get));					
