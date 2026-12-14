@@ -67,7 +67,7 @@ PUT_START:
     LDA DUMMY_IO           ;读状态: 0=队列已空, 1=还有数据
     BEQ @EXIT
     LDA DUMMY_IO           ;丢弃数据字节
-    JMP @DRAIN_EXIT  ;循环读空整个队列
+    JMP @DRAIN_EXIT        ;循环读空整个队列
 @CLOSE_EXIT:
     INT SYS_CLOSE
 @EXIT:

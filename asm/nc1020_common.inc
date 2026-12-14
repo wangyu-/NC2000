@@ -16,7 +16,7 @@ MKDIR_START:
     LDA #$02
     STA FILE_TYPE       ; 类型/标志: 普通目录用 $02
     LDA #$F0
-    STA ATTR1            ; 属性1: bit3=0 表示目录
+    STA ATTR1           ; 属性1: bit3=0 表示目录
     LDA #$FF
     STA ATTR2           ; 属性2: 默认权限 ($FF)
     STA TAIL_RES0       ; 目录项尾部 3 个保留字节填 $FF
@@ -30,42 +30,59 @@ PUT_START:
     LDA #$61
     STA FILE_TYPE       ; 文件类型/标志
     LDA #$F8
-    STA ATTR1            ; 属性1: bit3=1 表示文件
+    STA ATTR1           ; 属性1: bit3=1 表示文件
     LDA #$FF
     STA ATTR2           ; 属性2: 默认权限 ($FF)
     STA TAIL_RES0       ; 目录项尾部 3 个保留字节填 $FF
     STA TAIL_RES1
     STA TAIL_RES2
     INT SYS_CREATE
-    BCS @DRAIN
+    BCS @DRAIN_EXIT
+    LDX #$00
+@LOOP:
+    LDA DUMMY_IO
+    BNE @NON_EOF           ;jump if not EOF
+    JSR @WRITE             ;if EOF, step1: last write
+    JMP @CLOSE_EXIT        ;if EOF, step2: close file regardless of C, then exit
+@NON_EOF:
+    LDA DUMMY_IO           ;if non-EOF, read data
+    STA BUF,X              ;put into buf
+    INX                    ;bump x
+    CPX #128               ;test if reach a batch of 128
+    BNE @LOOP              ;if not 128, then skip rest of loop
+    JSR @WRITE             ;if 128, then call write
+    BCS @CLOSE_DRAIN_EXIT  ;if error, close then drain, then exit
+    JMP @LOOP
+
 @WRITE:
     LDA #$00
     STA PREVENT_SHUTDOWN1
     STA PREVENT_SHUTDOWN2
-    LDA DUMMY_IO
-    BEQ @END
-    LDA DUMMY_IO
-    STA BUF
+    CPX #$00
+    BEQ @WRITE_OK          ;if no data pending, return succ directly
     LDA #<BUF
     STA BUF_PTR_LOW
     LDA #>BUF
     STA BUF_PTR_HIGH
-    LDA #$1
-    STA LEN_LOW
-    LDA #$0
-    STA LEN_HIGH
-    INT SYS_WRITE
-    BCS @CLOSE
-    CLV
-    BVC @WRITE
-@CLOSE:
+    STX LEN_LOW            ;put actual data to LOW of LEN
+    LDA #$00
+    STA LEN_HIGH           ;put 0 as HIGH of LEN
+    INT SYS_WRITE          ;call write
+    BCS @WRITE_FAIL        ;if fail pass through C to outside
+@WRITE_OK:
+    CLC
+@WRITE_FAIL:
+    LDX #$0                ;clear X before RTS.  LDX does NOT affect C
+    RTS
+
+@CLOSE_DRAIN_EXIT:
     INT SYS_CLOSE
-@DRAIN:
-    LDA DUMMY_IO        ; 读状态: 0=队列已空, 1=还有数据
+@DRAIN_EXIT:
+    LDA DUMMY_IO           ;读状态: 0=队列已空, 1=还有数据
     BEQ @EXIT
-    LDA DUMMY_IO        ; 丢弃数据字节
-    JMP @DRAIN          ; 循环读空整个队列
-@END:
+    LDA DUMMY_IO           ;丢弃数据字节
+    JMP @DRAIN_EXIT        ;循环读空整个队列
+@CLOSE_EXIT:
     INT SYS_CLOSE
 @EXIT:
     JMP REBOOT
@@ -84,20 +101,37 @@ GET_START:
     STA BUF_PTR_LOW
     LDA #>BUF
     STA BUF_PTR_HIGH
-    LDA #$1
+    LDA #128          ; try read in a batch of 128
     STA LEN_LOW
     LDA #$0
     STA LEN_HIGH
     INT SYS_READ
-    ;BCS @CLOSE   ; shouldn't close. on nc1020 C indicates either read error or partial read
-    LDA LEN_LOW   ; actual read byte here
-    BEQ @CLOSE
-    LDA #$1
-    STA DUMMY_IO
-    LDA BUF
-    STA DUMMY_IO
+    ;BCS @CLOSE_EXIT   ; shouldn't close. on nc1020 C indicates either read error or partial read
+    LDX LEN_LOW        ; actual read byte here
+    CPX #128
+    BNE @EOF
+    JSR @SEND
     JMP @READ
-@CLOSE:
+@EOF:
+    JSR @SEND
+    JMP @CLOSE_EXIT
+
+@SEND:
+    LDY #$00        ;int Y as 0
+    CPX #$00
+    BEQ @SEND_END
+@SEND_LOOP:
+    LDA #$01
+    STA DUMMY_IO    ;write 1 to dummy_io
+    LDA BUF,Y       ;read data
+    STA DUMMY_IO    ;send data to dummy_io
+    INY
+    DEX
+    BNE @SEND_LOOP  ;if x not zero, loop
+@SEND_END:
+    RTS
+
+@CLOSE_EXIT:
     INT SYS_CLOSE
 @EXIT:
     LDA #$0
