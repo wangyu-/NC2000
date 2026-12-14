@@ -403,31 +403,33 @@ void handle_cmd(string str){
 				}else {
 					copy_to_addr(0x3000, asm_buf_nc1020_mkdir, sizeof(asm_buf_nc1020_mkdir));
 				}
+				cpu->PC=0x3000;
 			}
-			else if(nc2000mode){
-				if(is_nc2600_rom()){
+			else if(nc2000mode||nc3000mode){
+				if(nc3000mode){
+					copy_to_addr(read_u16(asm_buf_nc3000_mkdir_put_get), (uint8_t*)dir_name.c_str(), dir_name.size()+1);
+					copy_to_addr(0x3000, asm_buf_nc3000_mkdir_put_get, sizeof(asm_buf_nc3000_mkdir_put_get));
+				}else if(is_nc2600_rom()){
 					if(debug_level>=1) printf("is nc2600 rom\n");
 					copy_to_addr(read_u16(asm_buf_nc2600_mkdir_put_get), (uint8_t*)dir_name.c_str(), dir_name.size()+1);
+					copy_to_addr(0x3000, asm_buf_nc2600_mkdir_put_get, sizeof(asm_buf_nc2600_mkdir_put_get));
 				}else if(is_nc2000_rom()){
 					if(debug_level>=1) printf("is nc2000 rom\n");
-					copy_to_addr(0x08be, (uint8_t*)dir_name.c_str(), dir_name.size()+1);
+					copy_to_addr(read_u16(asm_buf_nc2000_mkdir_put_get), (uint8_t*)dir_name.c_str(), dir_name.size()+1);
+					copy_to_addr(0x3000, asm_buf_nc2000_mkdir_put_get, sizeof(asm_buf_nc2000_mkdir_put_get));
 				}else if(is_nc2000tw_rom()){
 					if(debug_level>=1) printf("is nc2000tw rom\n");
-					copy_to_addr(0x08ac, (uint8_t*)dir_name.c_str(), dir_name.size()+1);
+					copy_to_addr(read_u16(asm_buf_nc2000tw_mkdir_put_get), (uint8_t*)dir_name.c_str(), dir_name.size()+1);
+					copy_to_addr(0x3000, asm_buf_nc2000tw_mkdir_put_get, sizeof(asm_buf_nc2000tw_mkdir_put_get));
 				}else{
-					printf("not supported\n");
+					printf("unknown nc2000 rom\n");
 					return ;
 				}
-				copy_to_addr(0x3000, asm_buf_nc2600_mkdir_put_get, sizeof(asm_buf_nc2600_mkdir_put_get));
-			}
-			else if(nc3000mode){
-					copy_to_addr(0x088d, (uint8_t*)dir_name.c_str(), dir_name.size()+1);
-					copy_to_addr(0x3000, asm_buf_nc3000_mkdir, sizeof(asm_buf_nc3000_mkdir));	
+				cpu->PC=0x3010;
 			}else{
 				printf("not supported\n");
-				return;
+				return ;
 			}
-			cpu->PC=0x3010;
 			return;
 	}
 
@@ -496,40 +498,31 @@ void handle_cmd(string str){
 				printf("invalid source %s\n", cmds[1].c_str());
 				return;
 			}
-			//if(!nc2000mode) return;
 			string src=cmds[1];
 			string target=split_s(cmds[1],"/").back();
 			if(cmds.size()>2) target=cmds[2];
 			file_name_for_write=target;
-			dummy_io_write_cnt = 0;
-			if(nc2000mode){
-				cpu->PC=0x3016;
-				if(is_nc2600_rom()){
+			if(nc2000mode||nc3000mode){
+				if(nc3000mode){
+					copy_to_addr(read_u16(asm_buf_nc3000_mkdir_put_get), (uint8_t*)src.c_str(), src.size()+1);
+					copy_to_addr(0x3000, asm_buf_nc3000_mkdir_put_get, sizeof(asm_buf_nc3000_mkdir_put_get));
+				} else if(is_nc2600_rom()){
 					if(debug_level>=1) printf("is nc2600 rom\n");
 					copy_to_addr(read_u16(asm_buf_nc2600_mkdir_put_get), (uint8_t*)src.c_str(), src.size()+1);
 					copy_to_addr(0x3000,asm_buf_nc2600_mkdir_put_get,sizeof(asm_buf_nc2600_mkdir_put_get));
-				}else{
-					if(is_nc2000_rom()){
-						if(debug_level>=1) printf("is nc2000 rom\n");
-						copy_to_addr(0x08be, (uint8_t*)src.c_str(), src.size()+1);
-						uint8_t buf[]={0xA9,0x80,0x8D,0xFA,0x08,0xA9,0xEF,0x8D,0xFB,0x08,0x8D,0xFC,0x08,0x00,0x15,0x05,
-						0xA9,0x00,0x8D,0xF6,0x03,0xA9,0x00,0x85,0xDD,0xA9,0x32,0x85,0xDE,0xA9,0x01,0x8D,
-						0xF7,0x08,0xA9,0x00,0x8D,0xF8,0x08,0x8D,0xF9,0x08,0x00,0x16,0x05,0xAD,0xF7,0x08,
-						0xF0,0x0E,0xA9,0x01,0x8D,0xFF,0x3F,0xAD,0x00,0x32,0x8D,0xFF,0x3F,0xB8,0x50,0xD0,
-						0xA9,0x00,0x8D,0xFF,0x3F,0x00,0x17,0x05,0x00,0x01,0xC0,};
-						copy_to_addr(0x3000,buf,sizeof(buf));
-					}else{
-						if(debug_level>=1) printf("is nc2000tw rom\n");
-						copy_to_addr(0x08ac, (uint8_t*)src.c_str(), src.size()+1);
-						uint8_t buf[]={0xA9,0x80,0x8D,0xE8,0x08,0xA9,0xEF,0x8D,0xE9,0x08,0x8D,0xEA,0x08,0x00,0x15,0x05,
-						0xA9,0x00,0x8D,0xF6,0x03,0xA9,0x00,0x85,0xDD,0xA9,0x32,0x85,0xDE,0xA9,0x01,0x8D,
-						0xE5,0x08,0xA9,0x00,0x8D,0xE6,0x08,0x8D,0xE7,0x08,0x00,0x16,0x05,0xAD,0xE5,0x08,
-						0xF0,0x0E,0xA9,0x01,0x8D,0xFF,0x3F,0xAD,0x00,0x32,0x8D,0xFF,0x3F,0xB8,0x50,0xD0,
-						0xA9,0x00,0x8D,0xFF,0x3F,0x00,0x17,0x05,0x00,0x01,0xC0,};
-						copy_to_addr(0x3000,buf,sizeof(buf));
-					}
-
+				}else if(is_nc2000_rom()){
+					if(debug_level>=1) printf("is nc2000 rom\n");
+					copy_to_addr(read_u16(asm_buf_nc2000_mkdir_put_get), (uint8_t*)src.c_str(), src.size()+1);
+					copy_to_addr(0x3000,asm_buf_nc2000_mkdir_put_get,sizeof(asm_buf_nc2000_mkdir_put_get));
+				}else if(is_nc2000tw_rom()){
+					if(debug_level>=1) printf("is nc2000tw rom\n");
+					copy_to_addr(read_u16(asm_buf_nc2000tw_mkdir_put_get), (uint8_t*)src.c_str(), src.size()+1);
+					copy_to_addr(0x3000,asm_buf_nc2000tw_mkdir_put_get,sizeof(asm_buf_nc2000tw_mkdir_put_get));
+				}else {
+					printf("unknown nc2000 rom\n");
+					return;
 				}
+				cpu->PC=0x3016;
 			}
 			else if(nc1020mode){
 				while(src.size()< 16) src.push_back(' ');
@@ -551,19 +544,11 @@ void handle_cmd(string str){
 					copy_to_addr(0x3000,buf,sizeof(buf));
 				}
 				cpu->PC=0x3000;
-			}
-			else if(nc3000mode){
-				copy_to_addr(0x088d, (uint8_t*)src.c_str(), src.size()+1);
-				uint8_t buf[]={0xA9,0x80,0x8D,0xC9,0x08,0xA9,0xEF,0x8D,0xCA,0x08,0x8D,0xCB,0x08,0x00,0x15,0x05,
-				0xA9,0x00,0x8D,0xF6,0x03,0xA9,0x00,0x85,0xE0,0xA9,0x32,0x85,0xE1,0xA9,0x01,0x8D,
-				0xC6,0x08,0xA9,0x00,0x8D,0xC7,0x08,0x8D,0xC8,0x08,0x00,0x16,0x05,0xAD,0xC6,0x08,
-				0xF0,0x0E,0xA9,0x01,0x8D,0xFF,0x3F,0xAD,0x00,0x32,0x8D,0xFF,0x3F,0xB8,0x50,0xD0,
-				0xA9,0x00,0x8D,0xFF,0x3F,0x00,0x17,0x05,0x00,0x28,0x05,0xB8,0x50,0xFA};
-				copy_to_addr(0x3000,buf,sizeof(buf));
-				cpu->PC=0x3000;
 			} else {
 				printf("not supported\n");
+				return ;
 			}
+			dummy_io_write_cnt = 0; // indicate dummy io start
 			return;
 	}
 	if(cmds[0]=="putx"){
@@ -629,10 +614,6 @@ void handle_cmd(string str){
 			string target=split_s(cmds[1],"/").back();
 			if(cmds.size()>2) target=cmds[2];
 			queue.clear();
-			for(int i=0;i<file.size();i++){
-				queue.push_back(file[i]);
-			}
-			dummy_io_cnt=0;
 			if(nc1020mode){
 				copy_to_addr(0x121c, (uint8_t*)(target+"                    ").c_str(), 16);
 				Peek16(0x1219)=0x61;
@@ -656,56 +637,35 @@ void handle_cmd(string str){
 					copy_to_addr(0x3000, buf, sizeof buf);		
 				}
 				cpu->PC=0x3000;
-			}else if(nc2000mode){
-				cpu->PC=0x3013;
-				if(is_nc2600_rom()){
+			}else if(nc2000mode||nc3000mode){
+				if(nc3000mode){
+					copy_to_addr(read_u16(asm_buf_nc3000_mkdir_put_get), (uint8_t*)target.c_str(), target.size()+1);
+					copy_to_addr(0x3000,asm_buf_nc3000_mkdir_put_get,sizeof(asm_buf_nc3000_mkdir_put_get));					
+				} else if(is_nc2600_rom()){
+					if(debug_level>=1) printf("is nc2600 rom\n");
 					copy_to_addr(read_u16(asm_buf_nc2600_mkdir_put_get), (uint8_t*)target.c_str(), target.size()+1);
 					copy_to_addr(0x3000,asm_buf_nc2600_mkdir_put_get,sizeof(asm_buf_nc2600_mkdir_put_get));
-				}else{
-					set_warm_reset_flag();
-					if(is_nc2000_rom()){
-						if(debug_level>=1) printf("is nc2000 rom\n");
-						copy_to_addr(0x08be, (uint8_t*)target.c_str(), target.size()+1);
-						uint8_t buf[]={0x00,0x1D,0x05,0xA9,0x70,0x8D,0xFA,0x08,0xA9,0xEF,0x8D,0xFB,0x08,0x8D,0xFC,0x08,
-							0x00,0x15,0x05,0xA9,0x00,0x8D,0xF6,0x03,0xAD,0xFF,0x3F,0xC9,0x00,0xF0,0x21,0xAD,
-							0xFF,0x3F,0x8D,0x00,0x32,0xA9,0x00,0x85,0xDD,0xA9,0x32,0x85,0xDE,0xA9,0x01,0x8D,
-							0xF7,0x08,0xA9,0x00,0x8D,0xF8,0x08,0x8D,0xF9,0x08,0x00,0x18,0x05,0xB8,0x50,0xD3,
-							0x00,0x17,0x05,0x00,0x01,0xC0,};
-						copy_to_addr(0x3000,buf,sizeof(buf));
-					}else{
-						if(debug_level>=1) printf("is nc2000tw rom\n");
-						copy_to_addr(0x08ac, (uint8_t*)target.c_str(), target.size()+1);
-						uint8_t buf[]={0x00,0x1D,0x05,0xA9,0x70,0x8D,0xE8,0x08,0xA9,0xEF,0x8D,0xE9,0x08,0x8D,0xEA,0x08,
-							0x00,0x15,0x05,0xA9,0x00,0x8D,0xF6,0x03,0xAD,0xFF,0x3F,0xC9,0x00,0xF0,0x21,0xAD,
-							0xFF,0x3F,0x8D,0x00,0x32,0xA9,0x00,0x85,0xDD,0xA9,0x32,0x85,0xDE,0xA9,0x01,0x8D,
-							0xE5,0x08,0xA9,0x00,0x8D,0xE6,0x08,0x8D,0xE7,0x08,0x00,0x18,0x05,0xB8,0x50,0xD3,
-							0x00,0x17,0x05,0x00,0x01,0xC0,};
-						copy_to_addr(0x3000,buf,sizeof(buf));
-					}
+				}else if(is_nc2000_rom()){
+					if(debug_level>=1) printf("is nc2000 rom\n");
+					copy_to_addr(read_u16(asm_buf_nc2000_mkdir_put_get), (uint8_t*)target.c_str(), target.size()+1);
+					copy_to_addr(0x3000,asm_buf_nc2000_mkdir_put_get,sizeof(asm_buf_nc2000_mkdir_put_get));
+				}else if(is_nc2000tw_rom()){
+					if(debug_level>=1) printf("is nc2000tw rom\n");
+					copy_to_addr(read_u16(asm_buf_nc2000tw_mkdir_put_get), (uint8_t*)target.c_str(), target.size()+1);
+					copy_to_addr(0x3000,asm_buf_nc2000tw_mkdir_put_get,sizeof(asm_buf_nc2000tw_mkdir_put_get));
+				}else {
+					printf("unknow nc2000 rom\n");
+					return ;
 				}
-				
-				
+				cpu->PC=0x3013;
+			}else{
+				printf("not supported\n");
+				return ;
 			}
-			if(nc3000mode){
-					/* (AI written)
-					 * NC3000 的 FS 把 inode 更新先写进 NOR 的日志区（0xFD000/0xFC000
-					 * 两个世代轮流用），**必须再调用 INT $051C(InodeReclaimAll) 做一次
-					 * 整理**，新文件才会被固件自己认到；否则 open/write/close 虽然
-					 * 都成功，开机后目录仍显示为空。
-					 *   0x303D: INT $0517  close
-					 *   0x3040: INT $051C  InodeReclaimAll   <- 新增，提交 inode 日志
-					 *   0x3043: INT $0528  explorer
-					 */
-					copy_to_addr(0x088d, (uint8_t*)target.c_str(), target.size()+1);
-					uint8_t buf[]={0xA9,0x70,0x8D,0xC9,0x08,0xA9,0xEF,0x8D,0xCA,0x08,0x8D,0xCB,0x08,0x00,0x15,0x05,
-					0xA9,0x00,0x8D,0xF6,0x03,0xAD,0xFF,0x3F,0xC9,0x00,0xF0,0x21,0xAD,0xFF,0x3F,0x8D,
-					0x00,0x32,0xA9,0x00,0x85,0xE0,0xA9,0x32,0x85,0xE1,0xA9,0x01,0x8D,0xC6,0x08,0xA9,
-					0x00,0x8D,0xC7,0x08,0x8D,0xC8,0x08,0x00,0x18,0x05,0x4C,0x10,0x30,0x00,0x17,0x05,
-					0x00,0x1C,0x05,0x00,0x28,0x05,0x4C,0x43,0x30,};
-					copy_to_addr(0x3000,buf,sizeof(buf));
+			for(int i=0;i<file.size();i++){
+				queue.push_back(file[i]);
 			}
-			cpu->PC=0x3000;
-
+			dummy_io_cnt=0; // indicate dummy io start
 			return;
 	}
 
