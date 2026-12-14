@@ -24,7 +24,7 @@ PUT_START:
     STA ATTR1
     STA ATTR2
     INT SYS_OPEN
-    BCS @DRAIN_CLOSE_EXIT
+    BCS @DRAIN_EXIT
     LDX #$00
 @LOOP:
     LDA DUMMY_IO
@@ -38,7 +38,7 @@ PUT_START:
     CPX #128               ;test if reach a batch of 128
     BNE @LOOP              ;if not 128, then skip rest of loop
     JSR @WRITE             ;if 128, then call write
-    BCS @DRAIN_CLOSE_EXIT  ;if error, drain then close, then exit
+    BCS @CLOSE_DRAIN_EXIT  ;if error, close then drain close, then exit
     JMP @LOOP
 
 @WRITE:
@@ -61,11 +61,13 @@ PUT_START:
     LDX #$0                ;clear X before RTS.  LDX does NOT affect C
     RTS
 
-@DRAIN_CLOSE_EXIT:
+@CLOSE_DRAIN_EXIT:
+    INT SYS_CLOSE
+@DRAIN_EXIT:
     LDA DUMMY_IO           ;读状态: 0=队列已空, 1=还有数据
-    BEQ @CLOSE_EXIT
+    BEQ @EXIT
     LDA DUMMY_IO           ;丢弃数据字节
-    JMP @DRAIN_CLOSE_EXIT  ;循环读空整个队列
+    JMP @DRAIN_EXIT  ;循环读空整个队列
 @CLOSE_EXIT:
     INT SYS_CLOSE
 @EXIT:
