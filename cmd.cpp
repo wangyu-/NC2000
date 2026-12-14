@@ -153,16 +153,20 @@ bool dummy_io_for_write(uint16_t addr, uint8_t value){
 		else if(value==0) {
 			printf("[get] done, total size=%d\n",(int)queue_for_write.size());
 			if(dummy_io_write_cnt!=-1){
-				auto fp=fopen(file_name_for_write.c_str(),"wb");
-				if(!fp){
-					printf("failed to open file %s for writing\n", file_name_for_write.c_str());
+				if(queue_for_write.empty()){
+					printf("[get] file size 0, skip creating file\n");
 				}else{
-					for(auto c: queue_for_write){
-						fwrite(&c,1,1,fp);
+					auto fp=fopen(file_name_for_write.c_str(),"wb");
+					if(!fp){
+						printf("failed to open file %s for writing\n", file_name_for_write.c_str());
+					}else{
+						for(auto c: queue_for_write){
+							fwrite(&c,1,1,fp);
+						}
+						fclose(fp);
 					}
-					fclose(fp);
+					queue_for_write.clear();
 				}
-				queue_for_write.clear();
 			}
 			dummy_io_write_cnt=-1;
 
