@@ -24,34 +24,49 @@ PUT_START:
     STA ATTR1
     STA ATTR2
     INT SYS_OPEN
-    BCS @DRAIN
+    BCS @DRAIN_CLOSE_EXIT
+    LDX #$00
+@LOOP:
+    LDA DUMMY_IO
+    BNE @NON_EOF           ;jump if not EOF
+    JSR @WRITE             ;if EOF, step1: last write
+    JMP @CLOSE_EXIT        ;if EOF, step2: close file regardless of C, then exit
+@NON_EOF:
+    LDA DUMMY_IO           ;if non-EOF, read data
+    STA BUF,X              ;put into buf
+    INX                    ;bump x
+    CPX #128               ;test if reach a batch of 128
+    BNE @LOOP              ;if not 128, then skip rest of loop
+    JSR @WRITE             ;if 128, then call write
+    BCS @DRAIN_CLOSE_EXIT  ;if error, drain then close, then exit
+    JMP @LOOP
+
 @WRITE:
     LDA #$00
     STA PREVENT_SHUTDOWN
-    LDA DUMMY_IO
-    BEQ @END
-    LDA DUMMY_IO
-    STA BUF
+    CPX #$00             
+    BEQ @WRITE_OK          ;if no data pending, return succ directly
     LDA #<BUF
     STA BUF_PTR_LOW
     LDA #>BUF
     STA BUF_PTR_HIGH
-    LDA #$1
-    STA LEN_LOW
-    LDA #$0
-    STA LEN_HIGH
-    INT SYS_WRITE
-    BCS @CLOSE
-    CLV
-    BVC @WRITE
-@CLOSE:
-    INT SYS_CLOSE
-@DRAIN:
-    LDA DUMMY_IO        ; 读状态: 0=队列已空, 1=还有数据
-    BEQ @EXIT
-    LDA DUMMY_IO        ; 丢弃数据字节
-    JMP @DRAIN          ; 循环读空整个队列
-@END:
+    STX LEN_LOW            ;put actual data to LOW of LEN
+    LDA #$00
+    STA LEN_HIGH           ;put 0 as HIGH of LEN
+    INT SYS_WRITE          ;call write
+    BCS @WRITE_FAIL        ;if fail pass through C to outside
+@WRITE_OK:
+    CLC
+@WRITE_FAIL:
+    LDX #$0                  ;clear X before RTS
+    RTS
+
+@DRAIN_CLOSE_EXIT:
+    LDA DUMMY_IO           ;读状态: 0=队列已空, 1=还有数据
+    BEQ @CLOSE_EXIT
+    LDA DUMMY_IO           ;丢弃数据字节
+    JMP @DRAIN_CLOSE_EXIT  ;循环读空整个队列
+@CLOSE_EXIT:
     INT SYS_CLOSE
 @EXIT:
     JMP REBOOT
