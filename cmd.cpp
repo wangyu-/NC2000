@@ -371,7 +371,11 @@ void handle_cmd(string str){
 	if(cmds[0]=="file_manager"){
 		//if(!nc2000mode&&!nc3000mode) return;
 		if(nc1020mode){
-			copy_to_addr(0x3000, asm_buf_nc1020_filemgr, sizeof(asm_buf_nc1020_filemgr));
+			if(nc1020tw_mode){
+				copy_to_addr(0x3000, asm_buf_nc1020tw_filemgr, sizeof(asm_buf_nc1020tw_filemgr));
+			}else{
+				copy_to_addr(0x3000, asm_buf_nc1020_filemgr, sizeof(asm_buf_nc1020_filemgr));
+			}
 		}
 		else if(nc2000mode){
 			if(is_nc2600_rom()){
