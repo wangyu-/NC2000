@@ -374,7 +374,16 @@ void handle_cmd(string str){
 			copy_to_addr(0x3000, asm_buf_nc1020_filemgr, sizeof(asm_buf_nc1020_filemgr));
 		}
 		else if(nc2000mode){
-			copy_to_addr(0x3000, asm_buf_nc2000_filemgr, sizeof(asm_buf_nc2000_filemgr));
+			if(is_nc2600_rom()){
+				copy_to_addr(0x3000, asm_buf_nc2600_filemgr, sizeof(asm_buf_nc2600_filemgr));
+			}else if(is_nc2000_rom()){
+				copy_to_addr(0x3000, asm_buf_nc2000_filemgr, sizeof(asm_buf_nc2000_filemgr));
+			}else if(is_nc2000tw_rom()){
+				copy_to_addr(0x3000, asm_buf_nc2000tw_filemgr, sizeof(asm_buf_nc2000tw_filemgr));
+			}else{
+				printf("unknown nc2000 rom\n");
+				return;
+			}
 		}
 		else if(nc3000mode){
 			copy_to_addr(0x3000, asm_buf_nc3000_filemgr, sizeof(asm_buf_nc3000_filemgr));
