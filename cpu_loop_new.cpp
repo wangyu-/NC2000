@@ -146,12 +146,12 @@ void cpu_run3(){
 		//prepare_soft_reset(); //shouldn't call here
 		nc2k_warm_reset();
 	}
-	char *peeked_msg=peek_message();
-	if(peeked_msg){
+	if(has_message()){
 		bool need_wait=false;
-		auto cmds=split_s(string(peeked_msg), " ");
+		string msg=peek_message();
+		auto cmds=split_s(msg, " ");
 		if(cmds.empty()){
-			get_message();
+			consume_message(msg);
 			return;
 		}
 		string cmd=cmds[0];
@@ -168,10 +168,8 @@ void cpu_run3(){
 				ram_io[0x05]=(ram_io[0x05]&0x1f)|(3<<5); //set cks to highest
 				if(debug_level>=1) printf("set cks to highest\n");
 			}
-			string msg=get_message();
-			if(!msg.empty()){
-				handle_cmd(msg);
-			}
+			consume_message(msg);
+			handle_cmd(msg);
 		}
 	}
 	if(reload_pending){

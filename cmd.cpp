@@ -60,34 +60,49 @@ void set_warm_reset_flag(){
 	ram_io[3]=1;
 }
 
+bool has_message(){
+    g_mutex.lock();
+    bool res= !udp_msgs.empty();
+    g_mutex.unlock();
+    return res;
+}
 
 void push_message(string msg){
 	if(msg.empty()) return;
 	g_mutex.lock();
+	udp_msgs.clear();//for now 1 msg at most, don't queue multiple messages
 	udp_msgs.push_back(msg);
 	g_mutex.unlock();
 }
 
+void consume_message(const string &msg){
+    g_mutex.lock();
+    if(!udp_msgs.empty() && udp_msgs.front() == msg){
+        udp_msgs.pop_front();
+    }
+    g_mutex.unlock();
+}
+
+/*only used in legacy cpu_loop*/
 string get_message(){
     string res;
     g_mutex.lock();
     if(!udp_msgs.empty()){
         res= udp_msgs.front();
         udp_msgs.pop_front();
-        udp_msgs.clear();//for now clear all, don't allow cmd queuing
     }
 	g_mutex.unlock();
     return res;
 }
 
-char *peek_message(){
-	char *p=NULL;
+string peek_message(){
+	string res;
 	g_mutex.lock();
     if(!udp_msgs.empty()){
-        p= (char *)udp_msgs.front().c_str();
+        res= udp_msgs.front();
     }
 	g_mutex.unlock();
-    return p;
+    return res;
 }
 
 
