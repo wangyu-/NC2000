@@ -26,7 +26,7 @@ MKDIR_START:
     JMP REBOOT
 
 PUT_START:
-    ;INT SYS_CLOSE_ALL  ;this resets current dir
+    ;INT SYS_CLOSE_ALL  ; cannot use, because it resets current dir
     LDA #$61
     STA FILE_TYPE       ; 文件类型/标志
     LDA #$F8
@@ -88,7 +88,7 @@ PUT_START:
     JMP REBOOT
 
 GET_START:
-    ;INT SYS_CLOSE_ALL  ;this resets current dir
+    ;INT SYS_CLOSE_ALL  ; cannot use, because this resets current dir
     LDA #$00
     STA OPEN_MODE
     INT SYS_OPEN
@@ -106,8 +106,11 @@ GET_START:
     LDA #$0
     STA LEN_HIGH
     INT SYS_READ
-    ;BCS @CLOSE_EXIT   ; shouldn't close. on nc1020 C indicates either read error or partial read
-    LDX LEN_LOW        ; actual read byte here
+    LDX LEN_LOW        ; actual read byte here.  LDX does NOT change C
+    BCC @READ_NORMAL   ; on nc1020 C indicates either read error or partial read
+    CPX #128           ; if C and LEN not changed, it's a true error
+    BEQ @CLOSE_EXIT
+@READ_NORMAL:
     CPX #128
     BNE @EOF
     JSR @SEND
@@ -117,7 +120,7 @@ GET_START:
     JMP @CLOSE_EXIT
 
 @SEND:
-    LDY #$00        ;int Y as 0
+    LDY #$00        ;init Y as 0
     CPX #$00
     BEQ @SEND_END
 @SEND_LOOP:

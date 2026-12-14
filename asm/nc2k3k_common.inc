@@ -38,7 +38,7 @@ PUT_START:
     CPX #128               ;test if reach a batch of 128
     BNE @LOOP              ;if not 128, then skip rest of loop
     JSR @WRITE             ;if 128, then call write
-    BCS @CLOSE_DRAIN_EXIT  ;if error, close then drain close, then exit
+    BCS @CLOSE_DRAIN_EXIT  ;if error, close then drain, then exit
     JMP @LOOP
 
 @WRITE:
