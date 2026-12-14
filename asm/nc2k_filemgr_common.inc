@@ -198,43 +198,7 @@ ROW_LOOP:
         ADC     ROW
         CMP     COUNT
         BCS     DRAW_FLUSH
-        STA     CUR_ITEM
-        TAX                     ; 刷新 Z 标志 (判断 CUR_ITEM == 0)
-        BNE     @real_ent
-
-        ; 第 0 项: 显示 "../"
-        LDY     #$00
-        LDA     #'.'
-        STA     (DST),Y
-        INY
-        STA     (DST),Y
-        INY
-        LDA     #'/'
-        STA     (DST),Y
-        JMP     @next_row
-
-@real_ent:
-        SEC
-        SBC     #$01            ; 实际条目序号 = CUR_ITEM - 1
-        JSR     SCAN_ENT
-
-        ; 拷贝文件名 (TMP_BUF+2..15, 最多 14 字节, 遇 NUL 停)
-        LDY     #$00
-@cp_nm: LDA     TMP_BUF+2,Y
-        BEQ     @nm_end
-        STA     (DST),Y
-        INY
-        CPY     #$0E
-        BNE     @cp_nm
-@nm_end:
-        ; 若是目录 (FS_INO_ATTR bit4 == 1), 追加 '/'
-        LDA     FS_INO_ATTR
-        AND     #$10
-        BEQ     @next_row
-        LDA     #'/'
-        STA     (DST),Y
-
-@next_row:
+        JSR     DRAW_ITEM
         LDA     DST
         CLC
         ADC     #$14            ; 下一行 (+20)
@@ -291,7 +255,7 @@ KEY_LOOP:
         CMP     TOP
         BCS     DRAW_FLUSH      ; TOP 未变 -> 仅更新高亮, 不读文件系统
         STA     TOP
-        JMP     DRAW
+        JMP     SCROLL_UP       ; 上滚 1 行: 搬移 4 行, 仅读新露出的第 0 行
 
 CHK_DOWN:
         CMP     #KEY_DOWN
@@ -307,7 +271,7 @@ CHK_DOWN:
         CMP     #$05
         BCC     DRAW_FLUSH      ; TOP 未变 -> 仅更新高亮, 不读文件系统
         INC     TOP
-        JMP     DRAW
+        JMP     SCROLL_DN       ; 下滚 1 行: 搬移 4 行, 仅读新露出的第 4 行
 
 CHK_PGUP:
         CMP     #KEY_PGUP       ; 上翻页: 上移一屏 (5 项)
@@ -783,8 +747,83 @@ SCAN_ENT:
         RTS
 
 ; ============================================================
-; 公共小工具: LOAD_INODE / CP_NAME_FS
+; 公共小工具: SCROLL_UP / SCROLL_DN / DRAW_ITEM / LOAD_INODE / CP_NAME_FS
 ; ============================================================
+; 上滚 1 行: 第 0..3 行下移 20 字节, 仅重绘第 0 行 (A = SEL)
+SCROLL_UP:
+        LDX     #79
+@lp:    LDA     TEXT_BUF,X
+        STA     TEXT_BUF+20,X
+        DEX
+        BPL     @lp
+        LDA     #<TEXT_BUF
+        STA     DST
+        LDA     #>TEXT_BUF
+        STA     DST+1
+        LDA     SEL
+        JSR     DRAW_ITEM
+        JMP     DRAW_FLUSH
+
+; 下滚 1 行: 第 1..4 行上移 20 字节, 仅重绘第 4 行 (A = SEL)
+SCROLL_DN:
+        LDX     #$00
+@lp:    LDA     TEXT_BUF+20,X
+        STA     TEXT_BUF,X
+        INX
+        CPX     #80
+        BNE     @lp
+        LDA     #<(TEXT_BUF+80)
+        STA     DST
+        LDA     #>(TEXT_BUF+80)
+        STA     DST+1
+        LDA     SEL
+        JSR     DRAW_ITEM
+        JMP     DRAW_FLUSH
+
+; 绘制单个列表项 A (0..COUNT-1) 到 (DST)[0..19]
+DRAW_ITEM:
+        STA     CUR_ITEM
+        LDA     #$00
+        LDY     #19
+@clr:   STA     (DST),Y
+        DEY
+        BPL     @clr
+        LDA     CUR_ITEM
+        BNE     @real_ent
+
+        ; 第 0 项: 显示 "../"
+        LDY     #$00
+        LDA     #'.'
+        STA     (DST),Y
+        INY
+        STA     (DST),Y
+        INY
+        LDA     #'/'
+        STA     (DST),Y
+        RTS
+
+@real_ent:
+        SEC
+        SBC     #$01            ; 实际条目序号 = CUR_ITEM - 1
+        JSR     SCAN_ENT
+
+        ; 拷贝文件名 (TMP_BUF+2..15, 最多 14 字节, 遇 NUL 停)
+        LDY     #$00
+@cp_nm: LDA     TMP_BUF+2,Y
+        BEQ     @nm_end
+        STA     (DST),Y
+        INY
+        CPY     #$0E
+        BNE     @cp_nm
+@nm_end:
+        ; 若是目录 (FS_INO_ATTR bit4 == 1), 追加 '/'
+        LDA     FS_INO_ATTR
+        AND     #$10
+        BEQ     @done
+        LDA     #'/'
+        STA     (DST),Y
+@done:  RTS
+
 ; 加载 FS_INO_NUM 指定的 inode -> FS_BASE+$47 (32 字节)
 LOAD_INODE:
         LDA     #$C0
