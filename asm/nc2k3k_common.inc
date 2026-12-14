@@ -21,7 +21,7 @@ PUT_START:
     LDA #$70
     STA OPEN_MODE
     LDA #$EF
-    STA ATTR
+    STA ATTR1
     STA ATTR2
     INT SYS_OPEN
     BCS @DRAIN
@@ -29,7 +29,6 @@ PUT_START:
     LDA #$00
     STA PREVENT_SHUTDOWN
     LDA DUMMY_IO
-    ;CMP #$00    ;no need LDA sets Z flag
     BEQ @END
     LDA DUMMY_IO
     STA BUF
@@ -51,7 +50,7 @@ PUT_START:
     LDA DUMMY_IO        ; 读状态: 0=队列已空, 1=还有数据
     BEQ @EXIT
     LDA DUMMY_IO        ; 丢弃数据字节
-    JMP @DRAIN           ; 循环读空整个队列
+    JMP @DRAIN          ; 循环读空整个队列
 @END:
     INT SYS_CLOSE
 @EXIT:
@@ -61,9 +60,6 @@ GET_START:
     INT SYS_CLOSE_ALL
     LDA #$80 ; open mode
     STA OPEN_MODE
-    LDA #$EF ; not really needed??
-    STA ATTR
-    STA ATTR2
     INT SYS_OPEN
     BCS @EXIT
 @READ:
@@ -78,7 +74,7 @@ GET_START:
     LDA #$0
     STA LEN_HIGH
     INT SYS_READ
-    BCS @CLOSE
+    BCS @CLOSE    ; C indicates read error on nc2k
     LDA LEN_LOW   ; actual read byte here
     BEQ @CLOSE
     LDA #$1
