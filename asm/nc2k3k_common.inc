@@ -58,7 +58,7 @@ PUT_START:
 @WRITE_OK:
     CLC
 @WRITE_FAIL:
-    LDX #$0                  ;clear X before RTS
+    LDX #$0                ;clear X before RTS.  LDX does NOT affect C
     RTS
 
 @DRAIN_CLOSE_EXIT:
@@ -84,20 +84,37 @@ GET_START:
     STA BUF_PTR_LOW
     LDA #>BUF
     STA BUF_PTR_HIGH
-    LDA #$1
+    LDA #128          ; try read in a batch of 128
     STA LEN_LOW
     LDA #$0
     STA LEN_HIGH
     INT SYS_READ
-    BCS @CLOSE    ; C indicates read error on nc2k
-    LDA LEN_LOW   ; actual read byte here
-    BEQ @CLOSE
-    LDA #$1
-    STA DUMMY_IO
-    LDA BUF
-    STA DUMMY_IO
+    BCS @CLOSE_EXIT    ; C indicates read error on nc2k(EOF doesn't count as error). If error, close then exit
+    LDX LEN_LOW        ; actual read byte here
+    CPX #128
+    BNE @EOF
+    JSR @SEND
     JMP @READ
-@CLOSE:
+@EOF:
+    JSR @SEND
+    JMP @CLOSE_EXIT
+
+@SEND:
+    LDY #$00        ;int Y as 0
+    CPX #$00
+    BEQ @SEND_END
+@SEND_LOOP:
+    LDA #$01
+    STA DUMMY_IO    ;write 1 to dummy_io
+    LDA BUF,Y       ;read data
+    STA DUMMY_IO    ;send data to dummy_io
+    INY
+    DEX
+    BNE @SEND_LOOP  ;if x not zero, loop
+@SEND_END:
+    RTS
+
+@CLOSE_EXIT:
     INT SYS_CLOSE
 @EXIT:
     LDA #$0
