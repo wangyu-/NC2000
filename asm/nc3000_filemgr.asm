@@ -1,16 +1,12 @@
-.macro  INT addr
-        .byte   $00
-        .word   addr
-.endmacro
+FS_BASE       = $088D
+POPUP_DEPTH   = $0685
+IN_BASE       = $0613
+IME_MODE      = $0447
+IME_HINT_IDX  = $044A
+ZP_NAND_BUF   = $EA
+SYS_GETKEY    = $C006
+SYS_EDIT      = $CB07
+SYS_NAND_READ = $0506
+SYS_OPEN      = $0515
 
-.ORG $3000
-START:
-    LDA     $04             ; 停止 Timer0
-    LDA     $06             ; 停止 Timer1
-    LDA     #$00
-    STA     $14             ; 停止 TimerA / TimerB
-    STA     $03EE           ; 关闭按键连发/非阻塞模式
-    STA     $C7             ; 清除残留按键锁存    
-    INT $0528
-    CLC
-    BCC START
+.include "nc2k3k_filemgr_common.inc"

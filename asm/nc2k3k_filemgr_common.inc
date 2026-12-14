@@ -1,6 +1,7 @@
-; NC2000 / NC2600 / NC2000tw 公共文件管理器 (ca65 格式, 加载地址 $3000)
+; NC2000 / NC2600 / NC2000tw / NC3000 公共文件管理器 (ca65 格式, 加载地址 $3000)
 ; 机型差异通过各机型 .asm 壳文件在编译期指定:
-;   FS_BASE, POPUP_DEPTH, IN_BASE, SYS_EDIT, SYS_NAND_READ, SYS_OPEN
+;   FS_BASE, POPUP_DEPTH, IN_BASE, IME_MODE, IME_HINT_IDX,
+;   ZP_NAND_BUF, SYS_GETKEY, SYS_EDIT, SYS_NAND_READ, SYS_OPEN
 ; 按键: 上/下/上下翻页移动, 输入(进目录/弹窗看文件大小), 跳出返回上级,
 ;       F1新建目录(系统中文输入), F2确认后删除, F4改名, 求助看帮助
 
@@ -27,7 +28,6 @@ ENT_PTR        = $88    ; $88/$89: 目录页内当前项指针 ($3800..$39F0)
 ZP_EDIT_MAXLEN = $8A    ; 行编辑器最大输入字节数
 ZP_HELP_PTR    = $A6    ; $A6/$A7: SYS_HELP 帮助文本指针
 ZP_KEY_LATCH   = $C7    ; 残留按键锁存
-ZP_NAND_BUF    = $E7    ; $E7/$E8: SYS_NAND_READ 512 字节目标缓冲指针
 
 ; ---- BIOS 系统显示与输入工作区 ----
 TEXT_BUF         = $02C0 ; 5x20 文本显存缓冲
@@ -45,8 +45,6 @@ TEXT_MODE        = $03BC ; 文本模式 (0 = 正常)
 CURSOR_CB_MODE   = $03EB ; 光标回调模式 (0 = 默认 INT $C707)
 KEY_REPEAT_MODE  = $03EE ; 按键连发/非阻塞模式 (0 = 关闭)
 PREVENT_SHUTDOWN = $03F6 ; 自动关机计数器
-IME_MODE         = $0445 ; 输入法模式 ($02 = 拼音)
-IME_HINT_IDX     = $0448 ; 输入法右下角提示串索引 ($15 = 空白)
 
 ; ---- 文件系统参数区 (编译期直接展开为绝对地址) ----
 FS_NAME     = FS_BASE + $00     ; 文件名缓冲 (NUL 结尾, 最长 57 字节)
@@ -72,7 +70,6 @@ SYS_INO_READ  = SYS_OPEN + $06  ; 读取 32 字节 inode ($051B / $051A)
 SYS_INO_BMAP  = SYS_OPEN + $0B  ; 查询 inode 位图 ($0520 / $051F)
 SYS_CLOSE_ALL = SYS_OPEN + $0E  ; 关闭所有已打开的文件 ($0523 / $0522)
 
-SYS_GETKEY    = $C009           ; 等待按键 -> A
 SYS_LCD_FLUSH = $C719           ; 文本缓冲刷新到 LCD
 SYS_INV_ROW   = $C71D           ; 整行反白高亮 (Y = 行号, X = 0)
 SYS_CLR_INV   = $C723           ; 清反白属性位图
