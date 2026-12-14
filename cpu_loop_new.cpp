@@ -158,13 +158,13 @@ void cpu_run3(){
 		string translate_cmd_alias(string name);
 		cmd=translate_cmd_alias(cmd);
 		//printf("cmd is %s\n",cmd.c_str());
-		if(cmd=="file_manager"||cmd=="put"||cmd=="get"||cmd=="create_folder"||cmd=="create_folder_hex"){
+		if(cmd=="file_manager"||cmd=="put"||cmd=="putx"||cmd=="get"||cmd=="mkdir"||cmd=="mkdir_hex"){
 			need_wait=true;
 			//printf("need wait!!\n");
 		}
 		if(!need_wait||(!cpu->I() && !cpu->effective_I()))
 		{
-			if(cmd=="file_manager"||cmd=="put"||cmd=="get"){
+			if(cmd=="file_manager"||cmd=="put"||cmd=="putx"||cmd=="get"){
 				ram_io[0x05]=(ram_io[0x05]&0x1f)|(3<<5); //set cks to highest
 				if(debug_level>=1) printf("set cks to highest\n");
 			}

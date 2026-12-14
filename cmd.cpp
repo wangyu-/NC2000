@@ -573,6 +573,7 @@ void handle_cmd(string str){
 				printf("not supported\n");
 				return ;
 			}
+			queue_for_write.clear();
 			dummy_io_write_cnt = 0; // indicate dummy io start
 			return;
 	}
@@ -639,6 +640,7 @@ void handle_cmd(string str){
 			string target=split_s(cmds[1],"/").back();
 			if(cmds.size()>2) target=cmds[2];
 			queue.clear();
+			put_total_size = 0;
 			if(nc1020mode){
 				while(target.size()< 16) target.push_back(' ');
 				if(nc1020tw_mode){
