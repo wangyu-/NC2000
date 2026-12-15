@@ -167,6 +167,26 @@ uint8_t* GetBank(uint8_t bank_idx) {
 	}
 	if (nc1020mode) {
 		if (roa) return NULL;
+		if (repair_mode) {
+			// KEY1 pressed:
+			//   B1 (VOL=0, CF3=1): bank 0x00..0x7F -> rom_volume0[0x80..0xFF]
+			//   F1/F2 (VOL=0, CF6=1): bank 0x80..(0x80 + num_nor_pages - 1) -> nor_banks[0..num_nor_pages-1]
+			//   B2 (VOL=1), B3 (VOL=2): unchanged, bank 0x80..0xFF
+			if (volume_idx == 0) {
+				if (bank_idx < 0x80) {
+					return rom_volume0[bank_idx + 0x80];
+				}
+				if (bank_idx - 0x80 < num_nor_pages) {
+					return nor_banks[bank_idx - 0x80];
+				}
+				return NULL;
+			}
+			if (bank_idx >= 0x80 && volume_idx <= 2) {
+				uint8_t** vols[3] = { rom_volume0, rom_volume1, rom_volume2 };
+				return vols[volume_idx][bank_idx];
+			}
+			return NULL;
+		}
 		if (bank_idx < num_nor_pages) {
 			return (volume_idx == 0) ? nor_banks[bank_idx] : NULL;
 		}
@@ -301,6 +321,9 @@ void SwitchBbsBios_67(){
 	uint8_t** candidate_for_bbs = NULL;
 	if (pc1000mode) {
 		candidate_for_bbs = GetVolumm(volume_idx);
+	} else if (nc1020mode && repair_mode) {
+		// KEY1 pressed: B1 (rom_volume0[0x80..0x83]) occupies bank 0..3 for BBS/BIOS ($C000-$FFFF)
+		candidate_for_bbs = rom_volume0 + 0x80;
 	} else if (nc1020mode || nc2000mode || nc3000mode) {
 		candidate_for_bbs = nor_banks;
 	} else assert(false);

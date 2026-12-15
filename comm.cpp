@@ -157,6 +157,7 @@ bool ctrl_down =false;
 int battery_level=11;
 int battery_level_nc3000=28;
 bool patch_nc1020tw_nor=false;
+bool repair_mode=false;
 
 bool patch_table_experiment=false;
 

@@ -260,6 +260,7 @@ extern bool ctrl_down;
 extern int battery_level;
 extern int battery_level_nc3000;
 extern bool patch_nc1020tw_nor;
+extern bool repair_mode;
 
 extern bool patch_table_experiment;
 
