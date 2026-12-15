@@ -159,7 +159,7 @@ nc2000.exe --pixel-size 3 --gap-size 1 --lcd-scale 1
 
 ### 下载相关命令
 
-`create_dir folder1`： 在文曲星当前目录内创建一个名为`foler1`的目录。 
+`mkdir dir1`：在文曲星当前目录内创建一个名为`dir1`的目录。(早期版本写作`create_folder`)
 
 `put A.bas B.bas` ：把电脑的`A.bas`下载到文曲星的当前目录，命名为`B.bas`
 
@@ -170,8 +170,8 @@ nc2000.exe --pixel-size 3 --gap-size 1 --lcd-scale 1
 
 #### Note
 
-1. 如何切换当前目录呢？ 你在文曲星上打开资源管理器，进入哪个目录，哪个目录就是你的当前目录。
-2. 以上命令需要文曲星在进入系统以后才可以运行。
+1. 以上命令需要文曲星在进入系统以后才可以运行。
+2. 如何切换当前目录呢？ 你在文曲星上打开资源管理器，进入哪个目录，哪个目录就是你的当前目录。(命令`file_manager`或`f`可以快速打开文件管理器)
 3. `put`命令是把文件原封不动下载到文曲星。文曲星常见的bin是加密的，需要先解密才能传到文曲星上用。 见wiki [bin加密解密](https://github.com/wangyu-/NC2000/wiki/bin%E5%8A%A0%E5%AF%86%E8%A7%A3%E5%AF%86)
 
 ### flash保存
