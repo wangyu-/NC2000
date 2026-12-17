@@ -264,3 +264,67 @@ void spin_iterations(int iterations){
         dummy += i;
     }
 }
+
+static int hex_nibble(char c){
+    if(c>='0'&&c<='9') return c-'0';
+    if(c>='a'&&c<='f') return c-'a'+10;
+    if(c>='A'&&c<='F') return c-'A'+10;
+    return -1;
+}
+
+// Expand `{hex}` byte escapes (e.g. `{d3a6}` -> 0xD3 0xA6) for entering GBK/binary bytes in commands.
+// Outside `{...}`, GBK/Big5 2-byte chars (lead byte >= 0x81) are copied as pairs so trail bytes
+// 0x7B/0x7D are never mistaken for `{`/`}`.
+// Rejects unmatched/nested braces, empty `{}`, odd hex lengths, non-hex characters, or `00` bytes.
+bool expand_hex_escapes(const string &in, string &out, string &err){
+    out.clear();
+    out.reserve(in.size());
+    for(size_t i=0;i<in.size();){
+        if((unsigned char)in[i]>=0x81 && i+1<in.size()){
+            out.push_back(in[i++]);
+            out.push_back(in[i++]);
+            continue;
+        }
+        if(in[i]=='}'){
+            err="unmatched '}'";
+            return false;
+        }
+        if(in[i]!='{'){
+            out.push_back(in[i++]);
+            continue;
+        }
+        size_t j=i+1;
+        while(j<in.size() && in[j]!='}'){
+            if(in[j]=='{'){
+                err="nested or unmatched '{'";
+                return false;
+            }
+            j++;
+        }
+        if(j>=in.size()){
+            err="unmatched '{'";
+            return false;
+        }
+        size_t hex_len=j-(i+1);
+        if(hex_len==0 || (hex_len%2)!=0){
+            err="invalid hex length in '{" + in.substr(i+1,hex_len) + "}'";
+            return false;
+        }
+        for(size_t k=i+1;k<j;k+=2){
+            int hi=hex_nibble(in[k]);
+            int lo=hex_nibble(in[k+1]);
+            if(hi<0 || lo<0){
+                err="non-hex character in '{" + in.substr(i+1,hex_len) + "}'";
+                return false;
+            }
+            uint8_t byte=(uint8_t)((hi<<4)|lo);
+            if(byte==0){
+                err="null byte (00) not allowed in '{" + in.substr(i+1,hex_len) + "}'";
+                return false;
+            }
+            out.push_back((char)byte);
+        }
+        i=j+1;
+    }
+    return true;
+}

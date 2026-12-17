@@ -254,6 +254,13 @@ string translate_cmd_alias(string name){
 	return name;
 }
 void handle_cmd(string str){
+	string expanded, err;
+	if(!expand_hex_escapes(str, expanded, err)){
+		printf("cmd hex escape error: %s\n", err.c_str());
+		fflush(stdout);
+		return;
+	}
+	str=expanded;
 	printf("handling cmd ");
 	auto cmds=split_s(str," ");
 	for(int i=0;i<cmds.size();i++){

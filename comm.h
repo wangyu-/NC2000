@@ -367,3 +367,11 @@ void spin_iterations(int iterations);
 inline uint16_t read_u16(uint8_t* addr){
     return addr[0] | (addr[1] << 8);    
 }
+
+// Expand `{hex}` byte escapes inside a string (e.g. `{d3a6d3c3b3ccd0f2}` -> GBK "应用程序").
+// Skips GBK/Big5 2-byte characters (lead byte >= 0x81) outside braces so trail bytes 0x7B/0x7D
+// never collide with `{` / `}`.
+// Validates that all `{` and `}` are properly matched (no nesting/dangling braces) and that
+// every pair contains a non-empty, even-length sequence of hex digits (0-9, a-f, A-F) with no `00` bytes.
+// Returns true on success with the decoded result in `out`; otherwise returns false and sets `err`.
+bool expand_hex_escapes(const string &in, string &out, string &err);
