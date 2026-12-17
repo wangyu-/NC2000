@@ -8,6 +8,10 @@
 extern nc2k_states_t nc2k_states;
 
 static SDL_AudioDeviceID g_audio_device = 0;
+static SDL_AudioDeviceID g_capture_device = 0;
+static deque<uint16_t> g_mic_queue;
+static float g_mic_env = 1280.0f;
+static void SDLCALL mic_capture_cb(void* userdata, Uint8* stream, int len);
 static FILE *audio_dump_fp; //for dump data
 /*
 =============
@@ -298,13 +302,74 @@ void init_audio() {
     }
 
     SDL_PauseAudioDevice(g_audio_device, 0);
+
+    if (enable_mic && !g_capture_device) {
+        SDL_AudioSpec want = {};
+        want.freq = 7200; // Matches NC1020tw TimerB ADC rate (3.6864 MHz / 512)
+        want.format = AUDIO_S16LSB;
+        want.channels = 1;
+        want.samples = 256;
+        want.callback = mic_capture_cb;
+        want.userdata = nullptr;
+        g_capture_device = SDL_OpenAudioDevice(nullptr, 1, &want, nullptr, 0);
+        if (!g_capture_device) {
+            std::printf("[mic] SDL_OpenAudioDevice(capture) failed: %s\n", SDL_GetError());
+        } else {
+            SDL_PauseAudioDevice(g_capture_device, 0);
+        }
+    }
 }
 
 // Call on shutdown
 void shutdown_audio() {
+    if (g_capture_device) {
+        SDL_CloseAudioDevice(g_capture_device);
+        g_capture_device = 0;
+        g_mic_queue.clear();
+    }
     if (g_audio_device) {
         SDL_CloseAudioDevice(g_audio_device);
         g_audio_device = 0;
     }
+}
+
+static void SDLCALL mic_capture_cb(void* userdata, Uint8* stream, int len) {
+    (void)userdata;
+    const int16_t* in = reinterpret_cast<const int16_t*>(stream);
+    const int frames = len / (int)sizeof(int16_t);
+    // Software MIC preamp + ALC (mimics SPDC1024 analog preamp/ALC):
+    // up to 16x gain so normal speech crosses NC1020tw VOX (< $6F),
+    // with fast-attack / slow-release peak tracking to avoid clipping loud sounds.
+    constexpr float kTargetPeak = 80.0f * 256.0f; // target ~±80 in 8-bit ADC space
+    constexpr float kMinEnv     = 1280.0f;        // caps max gain at 16x
+    for (int i = 0; i < frames; ++i) {
+        float abs_in = (float)(in[i] < 0 ? -(int)in[i] : (int)in[i]);
+        if (abs_in > g_mic_env) {
+            g_mic_env = abs_in;
+        } else {
+            g_mic_env = g_mic_env * 0.9995f + abs_in * 0.0005f;
+            if (g_mic_env < kMinEnv) g_mic_env = kMinEnv;
+        }
+        float gain = kTargetPeak / g_mic_env;
+        int v = 32768 + (int)(in[i] * gain);
+        if (v < 0) v = 0;
+        if (v > 65535) v = 65535;
+        if (g_mic_queue.size() >= 2048) {
+            g_mic_queue.pop_front();
+        }
+        g_mic_queue.push_back((uint16_t)v);
+    }
+}
+
+uint16_t mic_read_sample() {
+    if (!g_capture_device) return 0x8000;
+    uint16_t sample = 0x8000;
+    SDL_LockAudioDevice(g_capture_device);
+    if (!g_mic_queue.empty()) {
+        sample = g_mic_queue.front();
+        g_mic_queue.pop_front();
+    }
+    SDL_UnlockAudioDevice(g_capture_device);
+    return sample;
 }
 

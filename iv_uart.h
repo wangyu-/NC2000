@@ -17,7 +17,8 @@ enum IV_t{
     IV_2HZ = 0x00,
     IV_SAMPLE = 0x01,
     IV_ALARM = 0x02,
-    IV_IMPL_MAX,
+    IV_ADC = 0x10,
+    IV_IMPL_MAX = 0x11,
     IV_NONE = 0x1f
 };
 

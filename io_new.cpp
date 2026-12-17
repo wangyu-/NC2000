@@ -12,6 +12,7 @@
 #include "io_new.h"
 #include "rtc.h"
 #include "timer_ab.h"
+#include "sound.h"
 
 extern nc2k_states_t nc2k_states;
 
@@ -370,6 +371,15 @@ void io_v2_write(int address, int value) {
             }
             if(index == 0x25) {//XM0CF: bit 7 is RAMV
                 super_switch();
+            }
+            if(index == 0x28) {//SPDC1024 ADC control: bit0=enable, bit3=W1C ADIF, bit4=warmup
+                if(value & 0x08){
+                    del_iv(IV_ADC);
+                }
+                rtc_reg[0x28] = value & ~0x08;
+                if(nc1020tw_mode && (rtc_reg[0x28] & 0x01) == 0){
+                    del_iv(IV_ADC);
+                }
             }
             if(nc3000mode){
                 if(index == 0x20){//P06 direction control

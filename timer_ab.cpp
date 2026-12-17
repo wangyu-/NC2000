@@ -2,6 +2,8 @@
 #include "comm.h"
 #include "state.h"
 #include "CC800IOName.h"
+#include "iv_uart.h"
+#include "sound.h"
 #include <cstdio>
 
 /*
@@ -170,6 +172,14 @@ void timer_ab_step(uint64_t last_cycles, uint64_t cycles) {
             // $01 W b1 = TMBIE (inner_interrupt_control), $01 R b1 = TMBI (ram_io[0x01], read-to-clear).
             if (nc2k_states.inner_interrupt_control & 0x02) {
                 nc2k_states.ram_io[io01_int_status] |= 0x02; // TMBI
+            }
+            // SPDC1024 10-bit ADC (NC1020tw recording): Timer B overflow triggers MIC ADC conversion
+            // when ext_reg[$28] bit0=1 (ADEN) and bit4=0 (INIT done).
+            if (nc1020tw_mode && (nc2k_states.ext_reg[0x28] & 0x11) == 0x01) {
+                uint16_t sample = mic_read_sample();
+                nc2k_states.ext_reg[0x29] = (uint8_t)(sample >> 8);   // ADCHD: ADC bit 9..2
+                nc2k_states.ext_reg[0x2A] = (uint8_t)(sample & 0xC0); // ADCLD: ADC bit 1..0 in b7..b6
+                put_iv(IV_ADC);
             }
         }
     }

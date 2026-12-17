@@ -461,6 +461,19 @@ void handle_key_wayback(signed int sym, bool key_down){
             }
             return;
         }
+        // NC1020tw extra 4 keys on P00 (x=0): SHIFT + F1~F4 -> <<PLAY(4,0), PLAY>>(3,0), PLAY(1,0), REC(0,0)
+        if(nc1020tw_mode && sym >= SDLK_F1 && sym <= SDLK_F4){
+            const int p00_y[4] = {4, 3, 1, 0};
+            int idx = sym - SDLK_F1;
+            if(key_down && shift_down){
+                SetKeyWayback(p00_y[idx], 0, true);
+                return;
+            }
+            if(!key_down){
+                SetKeyWayback(p00_y[idx], 0, false);
+                // do not return. fall through to also clear normal F1~F4
+            }
+        }
         /*if(enable_debug_key_shoot){
           printf("event <%d,%d; %llu>\n", sym,key_down,(u64_t)SDL_GetTicks64()%1000);
         }*/

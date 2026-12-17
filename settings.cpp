@@ -142,6 +142,7 @@ void process_args(int argc, char *argv[])
 		{"lcd-debug", no_argument, 0, 1},
 		{"sdl-hint-render-driver", required_argument, 0, 1},
 		{"repair-mode", no_argument, 0, 1},
+		{"mic", no_argument, 0, 1},
 		{NULL, 0, 0, 0}
 	};
 	string uart_dev_name;
@@ -436,6 +437,9 @@ void process_args(int argc, char *argv[])
 			}
 			else if (strcmp(long_options[option_index].name,"repair-mode")==0){
 				repair_mode = true;
+			}
+			else if (strcmp(long_options[option_index].name,"mic")==0){
+				enable_mic = true;
 			}
 			else
 			{
