@@ -173,12 +173,15 @@ void timer_ab_step(uint64_t last_cycles, uint64_t cycles) {
             if (nc2k_states.inner_interrupt_control & 0x02) {
                 nc2k_states.ram_io[io01_int_status] |= 0x02; // TMBI
             }
-            // SPDC1024 10-bit ADC (NC1020tw recording): Timer B overflow triggers MIC ADC conversion
-            // when ext_reg[$28] bit0=1 (ADEN) and bit4=0 (INIT done).
-            if (nc1020tw_mode && (nc2k_states.ext_reg[0x28] & 0x11) == 0x01) {
-                uint16_t sample = mic_read_sample();
+            // SPDC1024 10-bit ADC (p.35): Timer B overflow triggers conversion in auto mode
+            // when ADCC.ADEN(b0)=1, AUTO(b1)=0 (auto mode), INIT(b4)=0 (init done).
+            // Only NC1020tw wires a physical mic to SPDC1024's OPI/OPO/VMIC frontend;
+            // other models (or VMIC=0) sample silence (0x8000).
+            uint8_t adcc = nc2k_states.ext_reg[0x28];
+            if (!pc1000mode && (adcc & 0x13) == 0x01) {
+                uint16_t sample = (nc1020tw_mode && (adcc & 0x20)) ? mic_read_sample() : 0x8000;
                 nc2k_states.ext_reg[0x29] = (uint8_t)(sample >> 8);   // ADCHD: ADC bit 9..2
-                nc2k_states.ext_reg[0x2A] = (uint8_t)(sample & 0xC0); // ADCLD: ADC bit 1..0 in b7..b6
+                nc2k_states.ext_reg[0x2A] = (uint8_t)(sample & 0xC0); // ADCLD: ADC bit 1..0 in b7..b6 (unused by stock firmware)
                 put_iv(IV_ADC);
             }
         }

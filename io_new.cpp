@@ -372,14 +372,20 @@ void io_v2_write(int address, int value) {
             if(index == 0x25) {//XM0CF: bit 7 is RAMV
                 super_switch();
             }
-            if(index == 0x28) {//SPDC1024 ADC control: bit0=enable, bit3=W1C ADIF, bit4=warmup
+            if(index == 0x28) {//ADCC (SPDC1024 p.35): b7=COMP(RO), b6=rsv, b5=VMIC, b4=INIT, b3=ADCCLI(W1C), b2=SHE, b1=AUTO, b0=ADEN
                 if(value & 0x08){
                     del_iv(IV_ADC);
                 }
-                rtc_reg[0x28] = value & ~0x08;
-                if(nc1020tw_mode && (rtc_reg[0x28] & 0x01) == 0){
+                rtc_reg[0x28] = value & 0x37;
+                if((rtc_reg[0x28] & 0x01) == 0){
                     del_iv(IV_ADC);
                 }
+            }
+            if(index == 0x2a) {//ADCLD (SPDC1024 p.35): b7..b6 = ADC bit 1..0, b5..b0 reserved 0; unused by stock firmware
+                rtc_reg[0x2a] = value & 0xC0;
+            }
+            if(index == 0x2b) {//ADCFFC (SPDC1024 p.35): b5..b3=FIFO[2:0] (multi-byte FIFO unused/unimplemented), b0=AGCE (W0->R1 enable, W1->R0 disable; stock firmware only writes $00/$38 and never reads)
+                rtc_reg[0x2b] = (value & 0x38) | ((value ^ 0x01) & 0x01);
             }
             if(nc3000mode){
                 if(index == 0x20){//P06 direction control

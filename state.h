@@ -286,6 +286,7 @@ below are all legacy fields, only used in old cpu_loop or io
 		// SPDC1024/1064 power-on non-zero defaults
 		//TMR = 0x20;           // UARTEN default=1 (SPDC1024 p.22 / SPDC1064 p.18)   //if with this the reset repair doesn't work any more
 		ext_reg[0x0b] = 0x80;   // RCR1.WP default=1 (SPDC1024 p.28 / SPDC1064 p.22)
+		ext_reg[0x2b] = 0x01;   // ADCFFC.AGCE default=0 (read back: 1, SPDC1024 p.35)
 
 		if(nc1020mode){
 			//this is on/off of nc1020, pull high by default
