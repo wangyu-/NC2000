@@ -255,12 +255,11 @@ string translate_cmd_alias(string name){
 }
 void handle_cmd(string str){
 	string expanded, err;
-	if(!expand_hex_escapes(str, expanded, err)){
-		printf("cmd hex escape error: %s\n", err.c_str());
-		fflush(stdout);
-		return;
+	if(expand_hex_escapes(str, expanded, err)){
+		str=expanded;
+	}else{
+		printf("cmd hex escape skipped (%s), using original cmd\n", err.c_str());
 	}
-	str=expanded;
 	printf("handling cmd ");
 	auto cmds=split_s(str," ");
 	for(int i=0;i<cmds.size();i++){
