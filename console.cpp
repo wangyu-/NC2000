@@ -26,8 +26,12 @@ void draw_console(){
 		int line= i/row_size;
 		if(line>= SCREEN_HEIGHT/(DRAW_HEIGHT)) break; //no more space to draw
 		for(int row=DRAW_HEIGHT_START;row-DRAW_HEIGHT_START<DRAW_HEIGHT;row++){
-			char c=to_draw[i]-FONT_START;
-			lcd_buf[row_size*(row+line* (DRAW_HEIGHT)) +i]= font8x16[c*FONT_HEIGHT+row];
+			unsigned char uc=(unsigned char)to_draw[i];
+			int c=(int)uc-FONT_START;
+			const unsigned char *glyph=(c>=0 && c<(int)(sizeof(font8x16)/FONT_HEIGHT))
+				? &font8x16[c*FONT_HEIGHT]
+				: font8x16_box;
+			lcd_buf[row_size*(row+line* (DRAW_HEIGHT)) +i]= glyph[row];
 			if(row-DRAW_HEIGHT_START >= DRAW_HEIGHT -2){
 				if(i==cursor+promot.length()){
 					lcd_buf[row_size*(row+line* (DRAW_HEIGHT)) +i]^=0xff; //set the last bit to 1
@@ -123,6 +127,23 @@ void handle_console(signed int sym, bool key_down){
 		on_exit_console();	
 	}
 	if(sym==SDLK_RETURN){
+		string trimmed=trim(console_input);
+		if(trimmed=="paste" || trimmed=="p"){
+			char *clip=SDL_GetClipboardText();
+			string pasted;
+			if(clip){
+				// Take first non-empty line, stripping \r/\n
+				const char *s=clip;
+				while(*s=='\r' || *s=='\n') s++;
+				while(*s && *s!='\r' && *s!='\n'){
+					pasted.push_back(*s++);
+				}
+				SDL_free(clip);
+			}
+			console_input=pasted;
+			cursor=console_input.length();
+			return;
+		}
 		if(!console_input.empty()){
 			push_message(console_input);
 			history.push_back(console_input);
