@@ -1,0 +1,48 @@
+# Headless mode example script
+#
+# 用法 / Usage:
+#   ./a.out --nc2000 --rom roms/nc2000 --headless headless_example.txt
+#   ./a.out --nc2000 --rom roms/nc2000 --headless headless_example.txt --max-ms 30000
+#   ./a.out --nc2000 --rom roms/nc2000 --headless --max-ms 10000  (无脚本空跑)
+#
+# 脚本格式 / Script format (以 # 开头的行为注释):
+#   <ms>:<event>[:<arg1>[:<arg2>]]    绝对时间 (毫秒)
+#   +<ms>:<event>[:<arg1>[:<arg2>]]   相对时间 (上一条事件时间 + ms，第一条前基准为 0)
+#
+# 支持的事件 / Supported events:
+#   key:<keyname>              按下并松开按键 (默认持续 150ms), 如 enter/esc/space/left/right/up/down/F11/a...
+#   key:<keyname>:down|up      分别控制按键按下或松开
+#   dump                       以字符画形式将当前 LCD 画面输出到终端
+#   shot:<filename.bmp>        将当前 LCD 画面保存为 24bpp BMP 截图
+#   cmd:<console_cmd>          执行模拟器内置命令行指令 (如 file_manager, reset 等)
+#   mem:<hex_addr>:<len>       打印指定十六进制地址开始的 len 字节内存
+#   log:<level>                设置调试日志级别 (0 关闭)
+#   cpulog:<n>                 对接下来 n 条 CPU 指令开启指令级日志 (0 关闭)
+#   quit                       立即退出 headless 运行 (脚本结束后也会自动延迟 3s 退出)
+
+# 0. 等待bios运行到提示按y/n，在bios界面按n
+4000:key:n
+
+# 1. 等待系统启动完成，输出开机界面并截图
+6000:dump
++0:shot:headless_boot.bmp
+
+# 2. 演示按键操作 (第7000ms开始操作。后面使用 +ms 相对时间: 上一条的 1000ms 后)
+7000:key:right
++1000:dump
++1000:key:enter
++1000:dump
++0:shot:headless_after_key.bmp
+
+# 3. 演示内存查看与 CPU 指令日志 (读取零页 0x0000 起 16 字节，并打印接下来 10 条 CPU 指令)
++500:mem:0000:16
++0:cpulog:10
+
+# 4. 演示执行模拟器内置命令 (返回 / 退出)
++500:key:esc
++1000:key:z
++1000:key:o
++1000:key:n
++1000:key:g
++1000:dump
++1000:quit

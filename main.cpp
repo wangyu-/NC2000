@@ -13,6 +13,7 @@
 #include "console.h"
 #include "lcdstripe/lcdpainter.h"
 #include "rtc.h"
+#include "headless.h"
 
 using namespace std;
 
@@ -232,6 +233,10 @@ void emu_entry(){
 
 int main(int argc, char* args[]) {
   process_args(argc, args);
+  if (headless_mode) {
+    headless_main();
+    return 0;
+  }
   init_resource();
 
   do {

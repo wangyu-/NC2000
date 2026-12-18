@@ -10,6 +10,7 @@
 #include "nor.h"
 #include "settings.h"
 #include "misc/convert.h"
+#include "headless.h"
 using namespace std;
 extern WqxRom nc2k_rom;
 void print_help(){
@@ -143,6 +144,8 @@ void process_args(int argc, char *argv[])
 		{"sdl-hint-render-driver", required_argument, 0, 1},
 		{"repair-mode", no_argument, 0, 1},
 		{"mic", no_argument, 0, 1},
+		{"headless", no_argument, 0, 1},
+		{"max-ms", required_argument, 0, 1},
 		{NULL, 0, 0, 0}
 	};
 	string uart_dev_name;
@@ -441,6 +444,12 @@ void process_args(int argc, char *argv[])
 			else if (strcmp(long_options[option_index].name,"mic")==0){
 				enable_mic = true;
 			}
+			else if (strcmp(long_options[option_index].name,"headless")==0){
+				headless_mode = true;
+			}
+			else if (strcmp(long_options[option_index].name,"max-ms")==0){
+				headless_max_ms = stoull(optarg);
+			}
 			else
 			{
 				printf("unknown option <%s>\n", long_options[option_index].name);
@@ -453,6 +462,9 @@ void process_args(int argc, char *argv[])
 			print_help();
 			exit(-1);
 		}
+	}
+	if (headless_mode && headless_script.empty() && optind < argc) {
+		headless_script = argv[optind];
 	}
 	if (!timer01_speed_fix_set){
 		timer01_speed_fix = 1.0/oc_factor;
