@@ -14,8 +14,8 @@ JMP PUT_START
 JMP GET_START
 MKDIR_START:
     JSR CLEAR
-    LDA #$02
-    STA FILE_TYPE       ; 类型/标志: 普通目录用 $02
+    LDA #$61
+    STA FILE_TYPE       ; 类型/标志: 与 HotLink 一致用 $61 ($61<<1=$C2 写入块分配记录)
     LDA #$F0
     STA ATTR1           ; 属性1: bit3=0 表示目录
     LDA #$FF

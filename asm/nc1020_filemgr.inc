@@ -54,7 +54,7 @@ FS_SIZE_LO = $1211      ; SYS_FSIZE 返回的文件大小低字节
 FS_SIZE_HI = $1212      ; SYS_FSIZE 返回的文件大小高字节
 FS_OPEN_MD = $1214      ; 打开模式 (0 = 只读)
 FS_ENT_IDX = $1218      ; 目录项序号参数 / 越界返回总数
-FS_TYPE    = $1219      ; 目录项类型 ($02 = 普通目录)
+FS_TYPE    = $1219      ; 目录项类型 ($61 = 普通用户目录/文件, $61<<1=$C2)
 FS_ATTR1   = $121A      ; 属性 1 ($F0 = 目录, bit3=0)
 FS_ATTR2   = $121B      ; 属性 2 ($FF = 默认权限)
 FS_NAME    = $121C      ; $121C..$122B: 16 字节空格补齐文件名
@@ -440,7 +440,7 @@ CHK_F1:
         LDA     #>FS_NAME
         STA     DST+1
         JSR     CP_IN_TO_DST
-        LDA     #$02
+        LDA     #$61
         STA     FS_TYPE
         LDA     #$F0
         STA     FS_ATTR1
