@@ -164,7 +164,7 @@ void sound_push_dsp_samples(const int16_t* samples, int count) {
 
 // Single audio mixing callback: pulls beeper (44100 Hz) and DSP (8 kHz), resamples DSP, mixes, clamps.
 static void audio_mix_cb(void* userdata, Uint8* stream, int len_bytes) {
-    // We open the device as AUDIO_S16LSB mono
+    // We open the device as AUDIO_S16SYS mono
     Sint16* out = (Sint16*)stream;
     const int frames = len_bytes / (int)sizeof(Sint16);
 
@@ -273,7 +273,7 @@ static void audio_mix_cb(void* userdata, Uint8* stream, int len_bytes) {
 void init_audio() {
     SDL_AudioSpec desired_spec = {};
     desired_spec.freq = (int)BEEPER_AUDIO_HZ;   // Pick beeper rate to avoid resampling it
-    desired_spec.format = AUDIO_S16LSB;
+    desired_spec.format = AUDIO_S16SYS;
     desired_spec.channels = 1;                  // mono
     desired_spec.samples = 1024;
     desired_spec.callback = audio_mix_cb;
@@ -306,7 +306,7 @@ void init_audio() {
     if (enable_mic && !g_capture_device) {
         SDL_AudioSpec want = {};
         want.freq = 7200; // Matches NC1020tw TimerB ADC rate (3.6864 MHz / 512)
-        want.format = AUDIO_S16LSB;
+        want.format = AUDIO_S16SYS;
         want.channels = 1;
         want.samples = 256;
         want.callback = mic_capture_cb;
