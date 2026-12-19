@@ -166,7 +166,7 @@ void initialize_illegal_op_tables(){
 	unsigned char * cycle=illegal_op_cycle;
 
 	//03 fixes nctools (all version) "S h"
-	//13 and 1f fixes nctools 4.0's "制作应用程序" and "系统信息->文件列表"
+	//13 and 1f fixes nctools 4.0's "制作应用程序" and "系统信息->文件列表"  (note: to test this dir "应用程序" must exist and with required attribute)
 
 	// below value from https://www.masswerk.at/6502/6502_instruction_set.html
 
@@ -258,10 +258,10 @@ void initialize_illegal_op_tables(){
 	byte[0x07]=2;cycle[0x07]=5;
 	byte[0x17]=2;cycle[0x17]=6;
 	byte[0x0f]=3;cycle[0x0f]=6;
-	byte[0x1f]=3;cycle[0x1f]=7;
+	byte[0x1f]=3;cycle[0x1f]=7;   //according to nctools4.0 it must be 3
 	//////byte[0x1b]=3;cycle[0x1b]=7;
 	//byte[0x03]=2;cycle[0x03]=8; // 移至文末统一赋值
-	byte[0x13]=2;cycle[0x13]=8;
+	byte[0x13]=2;cycle[0x13]=8;   //according to nctools4.0 it can be 1 or 2, must not be 3. 2 is more likely, since it agrees with NMOS.
 
 	//SRE(LSE)
 	byte[0x47]=2;cycle[0x47]=5;
@@ -360,11 +360,11 @@ void initialize_illegal_op_tables(){
 	//    - 场景 B ($4C22): "6F 3D 88 45 E7"
 	//      * 单看此处若长=1 则执行 "3D 88 45" (AND $4588,X), 存在巧合不崩溃的微小可能, 但因同属 0x6F, 被场景 A 唯一约束为 3。
 	//
-	// 5. 0xFF: 确定为 3 字节（唯一可能长度: 3，表中原本定义为 3）
+	// 5. 0xFF: 确定为 3 字节（唯一可能长度: 3，表中原本定义为 3）    //20261218 update：长度不可能为1的分析不对。 但是根据hgp25.bin，3字节的结论是对的
 	//    - 场景 ($02AD 自修改擦除循环):
 	//      * 循环向自身地址 $02AD 写入 0xFF (将原本的 STA $0280,X 改写为 "FF 80 02", 下一轮执行 $02AD: FF 80 02);
 	//      * 后续紧接 $02B0: E8 (INX);
-	//      * 若长=1: 落在 "80 02" (BRA +2), 跳过 INX, X 无法递增导致死循环;
+	//      * <del>若长=1: 落在 "80 02" (BRA +2), 跳过 INX, X 无法递增导致死循环;</del>  //20261218 update： 80 是2字节nop，可以正常到inx
 	//      * 若长=2: 落在 "02 E8" (DOP $E8), 同样跳过 INX;
 	//      * 只有长=3 跳过 0x80 0x02, 精确落在 $02B0: INX, 循环成功走完。
 	//
@@ -379,7 +379,7 @@ void initialize_illegal_op_tables(){
 
 	// 赋值汇总：
 
-	// x2 列奇数行 (bbb=100 单字节操作数寻址 DOP
+	// x2 列偶数行 (bbb=100 单字节操作数寻址 DOP
 	byte[0x02]=2;cycle[0x02]=2;
 	byte[0x22]=2;cycle[0x22]=2;
 	byte[0x42]=2;cycle[0x42]=2;
@@ -393,7 +393,7 @@ void initialize_illegal_op_tables(){
 	//============================================================
 	//以下是猜的没有验证
 	//============================================================
-	// x2 列偶数行 (立即数模式 DOP)
+	// x2 列奇数行 (立即数模式 DOP)
 	byte[0x12]=2;cycle[0x12]=2;
 	byte[0x32]=2;cycle[0x32]=2;
 	byte[0x52]=2;cycle[0x52]=2;
@@ -412,5 +412,27 @@ void initialize_illegal_op_tables(){
 	byte[0xbb]=2;cycle[0xbb]=2;
 	byte[0xdb]=2;cycle[0xdb]=2;
 	byte[0xfb]=2;cycle[0xfb]=2;
+
+/*
+	所有非法指令长度汇总如下：
+		 0 1 2 3 4 5 6 7 8 9 A B C D E F
+		---------------------------------
+	0x   . . 2 2 2 . . 2 . . . 2 3 . . 3
+	1x   . . 2 2 2 . . 2 . . 1 2 3 . . 3
+	2x   . . 2 2 . . . 2 . . . 2 . . . 3
+	3x   . . 2 2 2 . . 2 . . 1 2 3 . . 3
+	4x   . . 2 2 2 . . 2 . . . 2 . . . 3
+	5x   . . 2 2 2 . . 2 . . 1 2 3 . . 3
+	6x   . . 2 2 2 . . 2 . . . 2 . . . 3
+	7x   . . 2 2 2 . . 2 . . 1 2 J . . 3
+	8x   2 . 2 2 . . . 2 . 2 . 2 . . . 3
+	9x   . . 2 2 . . . 2 . . . 2 3 . 3 3
+	Ax   . . . 2 . . . 2 . . . 2 . . . 3
+	Bx   . . 2 2 . . . 2 . . . 2 . . . 3
+	Cx   . . 2 2 . . . 2 . . . 2 . . . 3
+	Dx   . . 2 2 2 . . 2 . . 1 2 3 . . 3
+	Ex   . . 2 2 . . . 2 . . . 2 . . . 3
+	Fx   . . 2 2 2 . . 2 . . 1 2 3 . . 3
+*/
 
 }
