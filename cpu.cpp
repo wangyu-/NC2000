@@ -303,7 +303,12 @@ void initialize_illegal_op_tables(){
 	byte[0x1c]=3;cycle[0x1c]=4;
 	byte[0x3c]=3;cycle[0x3c]=4;
 	byte[0x5c]=3;cycle[0x5c]=4;
-	byte[0x7c]=3;cycle[0x7c]=4;
+
+	/*byte[0x7c]=3;cycle[0x7c]=4;*/
+	// spdc1024 model $7C as JMP (abs), like $6C. In hgp25, $7C 00 03
+	// with X=$06 needs the vector at $0300 ($02D1), not $0306 ($4C64).
+	// Other machines retain their existing three-byte skip.
+
 	byte[0xdc]=3;cycle[0xdc]=4;
 	byte[0xfc]=3;cycle[0xfc]=4;
 

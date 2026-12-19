@@ -688,6 +688,7 @@ DWORD CpuExecuteOP(void)
         // *** ILLEGAL ***
         xILLEGAL();
         break;
+    case 0x7C:       //spdc1024 treats 0x7C as JMP (abs), like 0x6C
     case 0x6C:
         cycle = 6;
         xINDIRECT_ABSOLUTE();
@@ -773,11 +774,11 @@ DWORD CpuExecuteOP(void)
         // *** ILLEGAL ***
         xILLEGAL();
         break;
-    case 0x7C:
+    /*case 0x7C:
         cycle = (1 + (5));
         xINDIRECT_ABSOLUTE_X();
         xJMP();
-        break;
+        break;*/
     case 0x7D:
         cycle = (1 + (3));
         xABSOLUTE_X();
