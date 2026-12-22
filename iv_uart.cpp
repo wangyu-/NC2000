@@ -79,6 +79,7 @@ uart host dev handle
 ====================
 */
 #if defined (ENABLE_SERIAL_PORT)
+#include <chrono>
 #include <libserialport.h>
 static int check(enum sp_return result)
 {
@@ -109,12 +110,35 @@ int current_wordlen = 8;
 enum sp_parity current_parity = SP_PARITY_NONE;
 int current_stopbits = 1;
 
+// The USB driver can report an empty queue while the adapter is still
+// transmitting. Track the physical link in host time, even in fast forward.
+using TxClock = std::chrono::steady_clock;
+static constexpr uint8_t TX_READY = 0x20, TX_EMPTY = 0x40;
+// Shorter margins sometimes truncated the last byte on FT232R. Allow for
+// USB scheduling only on TxEMT, without slowing down consecutive writes.
+static constexpr auto USB_TX_MARGIN = std::chrono::milliseconds(3);
+static bool usb_tx_timing = false;
+static TxClock::time_point tx_ready_at, tx_empty_at;
+
+static void account_usb_tx_byte(){
+    const int bits = 1 + current_wordlen + (current_parity != SP_PARITY_NONE) + current_stopbits;
+    const auto frame = std::chrono::nanoseconds(
+        (bits * 1000000000LL + current_baudrate - 1) / current_baudrate);
+    const auto now = TxClock::now();
+    // The holding register frees up when this byte moves into the shifter.
+    tx_ready_at = tx_empty_at > now ? tx_empty_at : now;
+    tx_empty_at = tx_ready_at + std::chrono::duration_cast<TxClock::duration>(frame);
+}
+
 void open_serial_port(char *port_name){
     printf("Looking for port %s.\n", port_name);
     check(sp_get_port_by_name(port_name, &uart_port));
 
     printf("Opening port.\n");
     check(sp_open(uart_port, SP_MODE_READ_WRITE));
+    usb_tx_timing = uart_advance && !baudrate_override &&
+                    sp_get_port_transport(uart_port) == SP_TRANSPORT_USB;
+    tx_ready_at = tx_empty_at = {};
 
     //my_baudrate=9600;
     if(baudrate_override) current_baudrate = baudrate_override;
@@ -125,14 +149,13 @@ void open_serial_port(char *port_name){
     check(sp_set_stopbits(uart_port, current_stopbits));
     check(sp_set_flowcontrol(uart_port, SP_FLOWCONTROL_NONE));
 }
-bool is_write_ready() {
-    if(!uart_port) return false;
-    int waiting = check(sp_output_waiting(uart_port));
-    if (waiting < 0) {
-        printf("oops in is_write_ready(), waiting=%d\n", waiting);
-        return false;
-    }
-    return (waiting == 0); 
+static uint8_t tx_status(){
+    if(!uart_port) return 0;
+    const auto now = usb_tx_timing ? TxClock::now() : TxClock::time_point{};
+    if(usb_tx_timing && now < tx_ready_at) return 0;
+    if(check(sp_output_waiting(uart_port)) != 0) return 0;
+    if(usb_tx_timing && now < tx_empty_at + USB_TX_MARGIN) return TX_READY;
+    return TX_READY | TX_EMPTY;
 }
 
 bool is_read_ready() {
@@ -146,11 +169,11 @@ bool is_read_ready() {
 }
 void write_one_byte(uint8_t byte) {
     if(!uart_port) return ;
-    if(!is_write_ready()){
+    if(!(tx_status() & TX_READY)){
         if(uart_log_level>=1) printf("uart write but not ready\n");
         return ;
     }
-    //on some windows, timeout 1ms or sp_nonblocking_write doesn't work, even if is_write_ready() is true.
+    //on some windows, timeout 1ms or sp_nonblocking_write doesn't work, even if TxRDY is set.
     //here use larger value for compatibility
     unsigned int timeout_ms = uart_timeout_ms;
     if(uart_log_level>=2) printf("write one byte %02x , write pedning=%d\n",byte, sp_output_waiting(uart_port));
@@ -159,6 +182,7 @@ void write_one_byte(uint8_t byte) {
         printf("oops in write_one_byte(), result=%d\n", result);
         return;
     }
+    if(usb_tx_timing) account_usb_tx_byte();
 }
 
 uint8_t read_one_byte() {
@@ -270,7 +294,7 @@ void handle_uart_parameter_change(){
 void open_serial_port(char *port_name){
     printf("WARN: open_serial_port() is called but it is disabled at compile time\n");
 }
-bool is_write_ready() {return false;}
+static uint8_t tx_status() {return 0;}
 bool is_read_ready() {return false;}
 void write_one_byte(uint8_t byte) {return;}
 uint8_t read_one_byte() {return 0xff;}
@@ -364,8 +388,7 @@ uint8_t read_3b_inner(){
         //and #10011110b
         //bne wait_empty_err
 
-        uint8_t ret=0;
-        if(is_write_ready()) ret|=0x60;
+        uint8_t ret=tx_status();
         if(nc2k_states.TMR&0x20 /*&& IVR&0x04*/){ //uart enabled
             if(is_read_ready()) ret|=0x01;
         }
