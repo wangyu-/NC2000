@@ -21,6 +21,17 @@ SDL_Window* window;
 SDL_Renderer* renderer;
 MyLCDView*  lcdview;
 
+static string resolve_resource_path(const string &rel) {
+  if (fileExists(rel)) return rel;
+  char *base = SDL_GetBasePath();
+  if (base) {
+    string candidate = string(base) + rel;
+    SDL_free(base);
+    if (fileExists(candidate)) return candidate;
+  }
+  return rel;
+}
+
 //Initialize Resource, this function is not supposed to be called repeatedly, otherwise there will be resource leak.
 // If you are trying to create an emscripten/android/ios version, init_resource() should be called only once,
 // emu_entry() is the only function you need to re-call after switching rom or model. 
@@ -63,8 +74,10 @@ void init_resource() {
     exit(-1);
   }
 
-  lcdview = new MyLCDView(("resource/lcdstripe_slice_"+lcdstripe_suffix+".json").c_str());
-  lcdview->loadStripeTexture(("resource/lcdstripe_"+lcdstripe_suffix+".bmp").c_str(), renderer);
+  string json_path = resolve_resource_path("resource/lcdstripe_slice_" + lcdstripe_suffix + ".json");
+  string bmp_path = resolve_resource_path("resource/lcdstripe_" + lcdstripe_suffix + ".bmp");
+  lcdview = new MyLCDView(json_path.c_str());
+  lcdview->loadStripeTexture(bmp_path.c_str(), renderer);
   
 }
 
