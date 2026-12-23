@@ -15,13 +15,10 @@ IO_STOP_T1  = $06       ; 读即停止 Timer1
 IO_TIMER_AB = $14       ; 写 0 停止 TimerA / TimerB
 
 ; ---- 零页系统参数与临时指针 ----
-ZP_SIZE_LO     = $80    ; 16 位文件大小 ($80/$81) / 滚动条参数 ($80..$83)
-ZP_SIZE_HI     = $81
 ZP_SCROLL_MAX  = $80    ; 滚动条最大索引 (COUNT-1)
 ZP_SCROLL_Z1   = $81    ; 滚动条保留位 (0)
 ZP_SCROLL_CUR  = $82    ; 滚动条当前项 (SEL)
 ZP_SCROLL_Z2   = $83    ; 滚动条保留位 (0)
-ZP_DEC_BUF     = $82    ; $82..$86: SYS_BIN2DEC 输出的 5 位十进制 ASCII
 DST            = $86    ; $86/$87: 显存行指针 / 字符串指针
 ZP_EDIT_MAXLEN = $8A    ; 行编辑器最大输入字节数
 ZP_HELP_PTR    = $A6    ; $A6/$A7: SYS_HELP 帮助文本指针
@@ -50,8 +47,9 @@ FS_BLK_PHY_LO = $1204   ; SYS_FIND_BLK 输出: 物理块号
 FS_BLK_PHY_HI = $1205
 FS_BUF_LO  = $120D      ; 读写/目录项缓冲指针低字节
 FS_BUF_HI  = $120E      ; 读写/目录项缓冲指针高字节
-FS_SIZE_LO = $1211      ; SYS_FSIZE 返回的文件大小低字节
-FS_SIZE_HI = $1212      ; SYS_FSIZE 返回的文件大小高字节
+FS_SIZE_LO  = $1211     ; SYS_FSIZE 返回的 24 位文件大小低字节 (bit 0..7)
+FS_SIZE_MID = $1212     ; SYS_FSIZE 返回的 24 位文件大小中字节 (bit 8..15)
+FS_SIZE_HI  = $1213     ; SYS_FSIZE 返回的 24 位文件大小高字节 (bit 16..23)
 FS_OPEN_MD = $1214      ; 打开模式 (0 = 只读)
 FS_ENT_IDX = $1218      ; 目录项序号参数 / 越界返回总数
 FS_TYPE    = $1219      ; 目录项类型 ($61 = 普通用户目录/文件, $61<<1=$C2)
@@ -80,7 +78,6 @@ SYS_INV_ROW   = DISP_INT_BASE + $26 ; 整行反白高亮 ($8A26 / $892B)
 SYS_CLR_LCD   = DISP_INT_BASE + $2D ; 清 LCD 显存 ($8A2D / $8932)
 SYS_CLR_TEXT  = DISP_INT_BASE + $2E ; 清文本缓冲 ($8A2E / $8933)
 SYS_SCROLLBAR = DISP_INT_BASE + $30 ; 绘制右侧滚动条 ($8A30 / $8935)
-SYS_BIN2DEC   = DISP_INT_BASE + $35 ; 16 位转 5 位十进制 ASCII ($8A35 / $893A)
 
 SYS_GETKEY    = $C007               ; 等待按键 -> A
 SYS_EDIT      = $C20A               ; 系统单行中英文编辑器
@@ -99,14 +96,14 @@ KEY_F1    = $1C
 KEY_F2    = $1D
 KEY_F4    = $1F
 
-; ---- 程序变量区 ($3500..$354F) ----
-TMP_BUF  = $3500        ; $3500..$351F: SYS_READ_ENT 临时 32 字节缓冲
-COUNT    = $3520        ; 总项数 = 实际条目数 + 1 (第 0 项固定为 "../")
-SEL      = $3521        ; 当前高亮索引 (0..COUNT-1)
-TOP      = $3522        ; 屏幕首行索引
-ROW      = $3523        ; 当前绘制行 (0..4)
-CUR_ITEM = $3524        ; 当前绘制项索引
-MSG_BUF  = $3530        ; $3530..$354F: 文件大小弹窗文本缓冲
+; ---- 程序变量区 ($3600..$364F) ----
+TMP_BUF  = $3600        ; $3600..$361F: SYS_READ_ENT 临时 32 字节缓冲
+COUNT    = $3620        ; 总项数 = 实际条目数 + 1 (第 0 项固定为 "../")
+SEL      = $3621        ; 当前高亮索引 (0..COUNT-1)
+TOP      = $3622        ; 屏幕首行索引
+ROW      = $3623        ; 当前绘制行 (0..4)
+CUR_ITEM = $3624        ; 当前绘制项索引
+MSG_BUF  = $3630        ; $3630..$364F: 文件大小弹窗文本缓冲
 
 ; ---- 系统中断宏 ----
 .macro  INT addr
@@ -579,7 +576,7 @@ CP_IN_TO_DST:
         RTS
 
 ; ============================================================
-; 在文件上按输入: 用 SYS_BIN2DEC 转十进制并调用 SYS_DIALOG 弹窗显示
+; 在文件上按输入: 取 24 位文件大小转十进制并调用 SYS_DIALOG 弹窗显示
 ; ============================================================
 SHOW_SIZE:
         LDA     #$00
@@ -588,39 +585,65 @@ SHOW_SIZE:
         BCC     @opened
         JMP     KEY_LOOP
 @opened:
-        INT     SYS_FSIZE       ; 取文件大小 -> FS_SIZE_LO/HI
+        INT     SYS_FSIZE       ; 取 24 位文件大小 -> $1211..$1213
+        LDA     FS_SIZE_LO      ; 先备份到 TMP_BUF 再关闭文件
+        STA     TMP_BUF+0
+        LDA     FS_SIZE_MID
+        STA     TMP_BUF+1
+        LDA     FS_SIZE_HI
+        STA     TMP_BUF+2
         INT     SYS_CLOSE       ; 立即关闭文件
 
-        LDA     FS_SIZE_LO
-        STA     ZP_SIZE_LO
-        LDA     FS_SIZE_HI
-        STA     ZP_SIZE_HI
-        INT     SYS_BIN2DEC     ; 16 位转 5 位十进制 ASCII -> ZP_DEC_BUF
-
-        ; 拷贝前缀 "Size: " 到 MSG_BUF
+        ; 拷贝前缀 "Size: " (6 字节) 到 MSG_BUF
         LDX     #$00
 @pfx:   LDA     STR_SZ,X
-        BEQ     @skip0
+        BEQ     @dec
         STA     MSG_BUF,X
         INX
         BNE     @pfx
 
-        ; 跳过 ZP_DEC_BUF[0..3] 的前导 '0' (保留个位 [4])
-@skip0: LDY     #$00
-@sk_lp: LDA     ZP_DEC_BUF,Y
-        CMP     #'0'
-        BNE     @cp_d
-        INY
-        CPY     #$04
-        BNE     @sk_lp
+        ; 24 位无符号整数转十进制 ASCII (试减 10^7 .. 10^1, 余数为个位)
+@dec:   LDY     #$00
+@pow_lp:
+        LDA     #'0'
+        STA     TMP_BUF+3       ; 当前位数字
+@sub_lp:
+        SEC
+        LDA     TMP_BUF+0
+        SBC     POW10_LO,Y
+        STA     TMP_BUF+4
+        LDA     TMP_BUF+1
+        SBC     POW10_MID,Y
+        STA     TMP_BUF+5
+        LDA     TMP_BUF+2
+        SBC     POW10_HI,Y
+        BCC     @sub_dn         ; 借位 => 不够减, 本位结束
+        STA     TMP_BUF+2
+        LDA     TMP_BUF+4
+        STA     TMP_BUF+0
+        LDA     TMP_BUF+5
+        STA     TMP_BUF+1
+        INC     TMP_BUF+3
+        BNE     @sub_lp
 
-@cp_d:  LDA     ZP_DEC_BUF,Y
+@sub_dn:
+        LDA     TMP_BUF+3
+        CMP     #'0'
+        BNE     @emit           ; 非 '0' 直接输出
+        CPX     #$06            ; X == 6 表示尚未输出过非零位 -> 跳过前导 '0'
+        BEQ     @next_p
+@emit:  STA     MSG_BUF,X
+        INX
+@next_p:
+        INY
+        CPY     #$07
+        BNE     @pow_lp
+
+        ; 最后余数 (0..9) 即个位, 总是输出
+        LDA     TMP_BUF+0
+        ORA     #'0'
         STA     MSG_BUF,X
         INX
-        INY
-        CPY     #$05
-        BNE     @cp_d
-
         LDA     #$00
         STA     MSG_BUF,X
         STA     MSG_BUF+1,X     ; SYS_DIALOG 双 0 结尾
@@ -751,11 +774,19 @@ DESC_DEL:
 DESC_INFO:
         .byte   $80
         .word   MSG_BUF
-        .byte   $14, $14        ; x=20, y=20
-        .byte   $0E, $02        ; 宽 14, 高 2
+        .byte   $06, $14        ; x=6, y=20
+        .byte   $11, $02        ; 宽 17, 高 2 (足够容纳 "Size: 16777215")
         .word   MODE_02
 MODE_02:
         .byte   $02
+
+; ---- 24 位十进制转换用 10^7 .. 10^1 查表 ----
+POW10_LO:
+        .byte   $80, $40, $A0, $10, $E8, $64, $0A
+POW10_MID:
+        .byte   $96, $42, $86, $27, $03, $00, $00
+POW10_HI:
+        .byte   $98, $0F, $01, $00, $00, $00, $00
 
 ; ---- 字符串 (纯英文, NC1020 / NC1020tw 通用) ----
 STR_DIR:
@@ -771,3 +802,5 @@ STR_HELP:
         .byte   "F2:Delete file/dir", $00
         .byte   "(Only empty dir can", $00
         .byte   "be deleted)", $00, $00
+
+        .assert * <= TMP_BUF, error, "code overlaps TMP_BUF"
