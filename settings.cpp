@@ -162,6 +162,17 @@ void process_args(int argc, char *argv[])
 		bin_dec(argv[2], argv[3]);
 		exit(-1) ;
 	}
+	if (argv1=="bin-dec2"){
+		//built-in binary decode tool (truncated to length in 78-byte bin header)
+		if(argc<4) {
+			printf("not enough parameters. usage:\n");
+			printf("    ./this_program bin-dec2 <input_file> <output_file>\n");
+			exit(-1) ;
+		}
+		printf("decypting bin (truncate by header) %s into %s\n",argv[2],argv[3]);
+		bin_dec2(argv[2], argv[3]);
+		exit(-1) ;
+	}
 	if (argv1=="txt-add-hdr"){
 		//built-in txt add header tool for convenience
 		if(argc<4) {
