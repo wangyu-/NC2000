@@ -253,7 +253,11 @@ uint8_t read_nand(){
             unsigned char a0_7=nand_addr[0];
             unsigned char a9_16=nand_addr[1];
             unsigned char a17_24=nand_addr[2];
-            unsigned char a25=nand_addr.size()>3? nand_addr[3]&0x01:0;
+            // The 32 MiB NAND ignores extra address cycles. (fix crazyball.lav (16245bytes) on nc2600/nc2000)
+            unsigned char a25 = 0;
+            if(nc3000mode && nand_addr.size() > 3){
+                a25 = nand_addr[3] & 0x01;
+            }
 
             if(first_read && enable_debug_nand) {
                 printf("cmd=%x,pointer=%d",nand_cmd_latch,nand_pointer_latch);
@@ -400,7 +404,10 @@ void nand_write(uint8_t value){
             unsigned char a0_7=nand_addr[0];
             unsigned char a9_16=nand_addr[1];
             unsigned char a17_24=nand_addr[2];
-            unsigned char a25=nand_addr.size()>3? nand_addr[3]&0x01:0;
+            unsigned char a25 = 0;
+            if(nc3000mode && nand_addr.size() > 3){
+                a25 = nand_addr[3] & 0x01;
+            }
 
             uint32_t inside_page_offset = a0_7 + (uint32_t)nand_pointer_latch;
             nand_write_assert(inside_page_offset < 528);
@@ -442,7 +449,10 @@ void nand_write(uint8_t value){
             
             unsigned char a9_16=nand_addr[0];
             unsigned char a17_24=nand_addr[1];
-            unsigned char a25=nand_addr.size()>2? nand_addr[2]&0x01:0;
+            unsigned char a25 = 0;
+            if(nc3000mode && nand_addr.size() > 2){
+                a25 = nand_addr[2] & 0x01;
+            }
             
             unsigned int offset= (a25*256u*256u + a17_24*256u+a9_16)*528u;
 
