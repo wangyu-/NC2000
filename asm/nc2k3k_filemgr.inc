@@ -658,6 +658,8 @@ SCAN_ENT:
         STA     ZP_NAND_BUF
         LDA     #>DIR_BUF
         STA     ZP_NAND_BUF+1
+        LDA     #$FF
+        STA     CACHED_PG       ; 读前先失效缓存 (读失败时 DIR_BUF 也已被改写)
         INT     SYS_NAND_READ
         BCC     @rd_ok          ; 读失败则结束
         JMP     @done
