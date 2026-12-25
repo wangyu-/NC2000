@@ -255,7 +255,7 @@ void headless_main() {
                 printf("[%llums] dump\n", (unsigned long long)now_ms);
                 dump_lcd();
             } else if (ev.type == "cmd") {
-                handle_cmd(ev.arg1);
+                push_message(ev.arg1);
             } else if (ev.type == "mem") {
                 uint32_t addr = 0, len = 0;
                 string s = ev.arg1 + (ev.arg2.empty() ? "" : (":" + ev.arg2));
