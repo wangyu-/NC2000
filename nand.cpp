@@ -134,6 +134,8 @@ static uint32_t& nand_pointer_latch = nc2k_states.nand_state.nand_pointer_latch;
 static uint32_t& nand_cmd_latch = nc2k_states.nand_state.nand_cmd_latch;
 static u64_t& nand_busy_until_cycle = nc2k_states.nand_state_extra.nand_busy_until_cycle;
 
+static constexpr uint32_t kNand32MiBPages = 65536; // 512 data bytes per page.
+
 // Samsung K9F5608U0M / Toshiba TC58512FT page read transfer time tR ~= 10-25 us.
 static constexpr uint64_t kNandPageReadUs = 15;
 
@@ -255,7 +257,7 @@ uint8_t read_nand(){
             unsigned char a17_24=nand_addr[2];
             // The 32 MiB NAND ignores extra address cycles. (fix crazyball.lav (16245bytes) on nc2600/nc2000)
             unsigned char a25 = 0;
-            if(nc3000mode && nand_addr.size() > 3){
+            if(num_nand_pages > kNand32MiBPages && nand_addr.size() > 3){
                 a25 = nand_addr[3] & 0x01;
             }
 
@@ -405,7 +407,7 @@ void nand_write(uint8_t value){
             unsigned char a9_16=nand_addr[1];
             unsigned char a17_24=nand_addr[2];
             unsigned char a25 = 0;
-            if(nc3000mode && nand_addr.size() > 3){
+            if(num_nand_pages > kNand32MiBPages && nand_addr.size() > 3){
                 a25 = nand_addr[3] & 0x01;
             }
 
@@ -450,7 +452,7 @@ void nand_write(uint8_t value){
             unsigned char a9_16=nand_addr[0];
             unsigned char a17_24=nand_addr[1];
             unsigned char a25 = 0;
-            if(nc3000mode && nand_addr.size() > 2){
+            if(num_nand_pages > kNand32MiBPages && nand_addr.size() > 2){
                 a25 = nand_addr[2] & 0x01;
             }
             
