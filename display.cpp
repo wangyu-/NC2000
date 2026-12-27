@@ -72,8 +72,6 @@ void Render(u64_t tick) {
   }
   
   static SDL_Rect source = { 0, 0, SCREEN_WIDTH*total_size, SCREEN_HEIGHT*total_size };
-  unsigned char* bytes = nullptr;
-  int pitch = 0;
   bool do_SDL_refresh = (tick/LCD_OUTER_REFRESH_INTERVAL != last_outer_render_tick/LCD_OUTER_REFRESH_INTERVAL);
 
   if(do_SDL_refresh){
@@ -85,7 +83,6 @@ void Render(u64_t tick) {
 
     SDL_RenderSetLogicalSize(renderer, (SCREEN_WIDTH +LEFT_GAP +RIGHT_GAP-1) * lcd_scale *total_size+ (LEFT_GAP_EXTRA+RIGHT_GAP_EXTRA)*lcd_scale, SCREEN_HEIGHT * lcd_scale *total_size);
     //SDL_RenderClear(renderer);
-    SDL_LockTexture(lcd_texture, &source, reinterpret_cast<void**>(&bytes), &pitch);
   }
   
   static const unsigned char colors[4]={245,180,105,0};
@@ -194,9 +191,7 @@ void Render(u64_t tick) {
     }
   }
   if(!do_SDL_refresh) return;
-  memcpy(bytes,lcd_effect_buffer,SCREEN_HEIGHT*total_size* SCREEN_WIDTH*total_size * 4);
-
-  SDL_UnlockTexture(lcd_texture);
+  SDL_UpdateTexture(lcd_texture, &source, lcd_effect_buffer, SCREEN_WIDTH * total_size * 4);
 
     static SDL_Rect destination =
     { LEFT_GAP* lcd_scale *total_size + LEFT_GAP_EXTRA*lcd_scale, 0, SCREEN_WIDTH* lcd_scale *total_size, SCREEN_HEIGHT * lcd_scale *total_size };
