@@ -341,7 +341,7 @@ void handle_cmd(string str){
 		reload_pending=true;
 
 		extern SDL_Window* window;
-		SDL_SetWindowTitle(window, get_title().c_str());
+		if(window) SDL_SetWindowTitle(window, get_title().c_str());
 		return;
 	}
 

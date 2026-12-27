@@ -50,7 +50,7 @@ void init_resource() {
   lcd_effect_buffer = new unsigned char[SCREEN_HEIGHT*total_size* SCREEN_WIDTH*total_size * 4];
   memset(lcd_effect_buffer, 0, SCREEN_HEIGHT*total_size* SCREEN_WIDTH*total_size * 4);
 
-  if (SDL_Init(SDL_INIT_EVERYTHING) == -1) {
+  if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) < 0) {
     std::cout << " Failed to initialize SDL : " << SDL_GetError() << std::endl;
     exit(-1);
   }
@@ -62,6 +62,7 @@ void init_resource() {
     std::cout << "Failed to create window : " << SDL_GetError() << std::endl;
     exit(-1);
   }
+  SDL_StopTextInput();
   renderer = SDL_CreateRenderer(window, -1, 0);
   if (!renderer) {
     std::cout << "Failed to create renderer : " << SDL_GetError() << std::endl;

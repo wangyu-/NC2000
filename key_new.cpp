@@ -508,7 +508,7 @@ void handle_key_wayback(signed int sym, bool key_down){
                 printf("pro_key %s\n", pro_key ? "on" : "off");
                 init_keyitems();
                 extern SDL_Window* window;
-                SDL_SetWindowTitle(window, get_title().c_str());
+                if(window) SDL_SetWindowTitle(window, get_title().c_str());
                 //enable_dyn_debug^= 0x1;
               }
             }
@@ -519,7 +519,7 @@ void handle_key_wayback(signed int sym, bool key_down){
                 fast_forward^= 0x1;
                 printf("fast_forward %s\n", fast_forward ? "on" : "off");
                 extern SDL_Window* window;
-                SDL_SetWindowTitle(window, get_title().c_str());
+                if(window) SDL_SetWindowTitle(window, get_title().c_str());
             }
             break;
 
