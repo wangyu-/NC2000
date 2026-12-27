@@ -1,7 +1,5 @@
 /* this file is AI written */
-#include <SDL2/SDL.h>
-#include <SDL_keycode.h>
-#include <SDL_keyboard.h>
+#include <SDL.h>
 #include <iostream>
 #include <fstream>
 #include <sstream>

@@ -1,7 +1,5 @@
 #include "comm.h"
 #include "nc2000.h"
-#include <SDL_events.h>
-#include <SDL_keycode.h>
 #include <cstring>
 #include <iostream>
 #include <map>
@@ -56,8 +54,10 @@ void init_resource() {
   }
   init_audio();
 
+  int win_w = lcd_scale * (SCREEN_WIDTH +LEFT_GAP +RIGHT_GAP-1) *total_size +(LEFT_GAP_EXTRA+RIGHT_GAP_EXTRA)*lcd_scale;
+  int win_h = lcd_scale * SCREEN_HEIGHT *total_size;
   window =
-    SDL_CreateWindow(get_str_of_mode().c_str(), 0, 40, lcd_scale * (SCREEN_WIDTH +LEFT_GAP +RIGHT_GAP-1) *total_size +(LEFT_GAP_EXTRA+RIGHT_GAP_EXTRA)*lcd_scale, lcd_scale * SCREEN_HEIGHT *total_size, 0);
+    SDL_CreateWindow(get_str_of_mode().c_str(), 0, 40, win_w, win_h, 0);
   if (!window) {
     std::cout << "Failed to create window : " << SDL_GetError() << std::endl;
     exit(-1);
@@ -68,6 +68,7 @@ void init_resource() {
     std::cout << "Failed to create renderer : " << SDL_GetError() << std::endl;
     exit(-1);
   }
+  SDL_RenderSetLogicalSize(renderer, win_w, win_h);
   lcd_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR32,
     SDL_TEXTUREACCESS_STREAMING, SCREEN_WIDTH * total_size, SCREEN_HEIGHT * total_size);
   if (!lcd_texture) {
@@ -262,6 +263,7 @@ int main(int argc, char* args[]) {
   SaveNC2kIfNeed(); // handle --auto-save-flash or --auto-save-all
 
   shutdown_audio(); //explictly shutdown audio to avoid bug on some platform. Other resources doesn't need this, since OS can always recollect them correctly.
+  SDL_Quit();
 
   return 0;
 }

@@ -78,10 +78,7 @@ void Render(u64_t tick) {
     last_outer_render_tick= tick;
     render_cnt++;
     //if(render_cnt%100==0) printf("Render %d times\n",cnt);
-    SDL_RenderSetLogicalSize(renderer, lcdview->getLCDWidth(), lcdview->getLCDHeight());
     lcdview->paint(renderer, true, lcd_on&&!console_on);
-
-    SDL_RenderSetLogicalSize(renderer, (SCREEN_WIDTH +LEFT_GAP +RIGHT_GAP-1) * lcd_scale *total_size+ (LEFT_GAP_EXTRA+RIGHT_GAP_EXTRA)*lcd_scale, SCREEN_HEIGHT * lcd_scale *total_size);
     //SDL_RenderClear(renderer);
   }
   

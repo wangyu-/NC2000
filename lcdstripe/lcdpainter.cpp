@@ -99,6 +99,10 @@ void MyLCDView::loadStripeTexture(const char * texpath, SDL_Renderer* render)
     printf("lcdstripe: w %d h %d\n", width, height);
     
     fLCDTexture = SDL_CreateTexture(render, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STATIC, width, height);
+    if (fLCDTexture == NULL) {
+        printf("create lcdstripe texture failed: %s\n", SDL_GetError());
+        exit(-1);
+    }
     void* buffer = malloc(width * height * 4);
     uint32_t* bufptr = (uint32_t*)buffer;
 
@@ -393,14 +397,20 @@ void MyLCDView::setPixel(int x, int y, unsigned char value)
 
 void MyLCDView::paint(SDL_Renderer* render, bool lcdon, bool draw_stripe)
 {
-    SDL_SetTextureBlendMode(fLCDTexture, SDL_BLENDMODE_NONE);
+    int dst_w = 0, dst_h = 0;
+    SDL_RenderGetLogicalSize(render, &dst_w, &dst_h);
+    if (dst_w <= 0 || dst_h <= 0) SDL_GetRendererOutputSize(render, &dst_w, &dst_h);
+    float scale = (float)dst_w / fLCDWidth;
+    if ((float)dst_h / fLCDHeight < scale) scale = (float)dst_h / fLCDHeight;
+    float ox = (dst_w - fLCDWidth * scale) * 0.5f;
+    float oy = (dst_h - fLCDHeight * scale) * 0.5f;
     //SDL_SetRenderDrawColor(render, 0xFF, 0xFD, 0xE8, 0xFF);
     SDL_SetRenderDrawColor(render, 0xFF*r_scale, 0xFF*g_scale, 0xFF*b_scale, 0xFF);
     SDL_RenderClear(render);
     SDL_SetTextureBlendMode(fLCDTexture, SDL_BLENDMODE_BLEND);
     if (lcdon) {
-        auto a=SDL_Rect{ 0, 0, fLCDEmpty.w,fLCDEmpty.h };
-        SDL_RenderCopy(render, fLCDTexture, &fLCDEmpty, &a);
+        SDL_FRect a{ ox, oy, fLCDEmpty.w * scale, fLCDEmpty.h * scale };
+        SDL_RenderCopyF(render, fLCDTexture, &fLCDEmpty, &a);
     }
 
     if(!draw_stripe) return;
@@ -425,8 +435,8 @@ void MyLCDView::paint(SDL_Renderer* render, bool lcdon, bool draw_stripe)
         if (pixel) {
             SDL_SetTextureAlphaMod(fLCDTexture, alpha); 
             TLCDStripe* item = &fLCDStripes[y];
-            auto a=SDL_Rect{item->left,item->top,item->texture.w,item->texture.h};
-            SDL_RenderCopy(render, fLCDTexture, &item->texture, &a);
+            SDL_FRect a{ ox + item->left * scale, oy + item->top * scale, item->texture.w * scale, item->texture.h * scale };
+            SDL_RenderCopyF(render, fLCDTexture, &item->texture, &a);
             SDL_SetTextureAlphaMod(fLCDTexture, 255); //in case forget restore
         }
     }

@@ -1,6 +1,4 @@
 #include "comm.h"
-#include <SDL_keyboard.h>
-#include <SDL_keycode.h>
 #include <map>
 #include "console.h"
 #include "state.h"

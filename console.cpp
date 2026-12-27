@@ -1,8 +1,6 @@
 #include "comm.h"
 #include "font.h"
-#include "SDL.h"
 #include "cmd.h"
-#include <SDL_keycode.h>
 #include "display.h"
 
 string promot=">";
