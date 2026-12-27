@@ -11,10 +11,17 @@ uint8_t lcd_buf[SCREEN_WIDTH * SCREEN_HEIGHT / 8*2];
 unsigned char *lcd_effect_buffer = nullptr; //cannot be preallocated, because size is from options
 SDL_Texture *lcd_texture = nullptr;
 
+struct PixelView {
+    unsigned char *base;
+    int row_pixels;
+    inline unsigned char (*operator[](int u) const)[4] {
+        return reinterpret_cast<unsigned char (*)[4]>(base + (size_t)u * row_pixels * 4);
+    }
+};
+
 inline void handle_pixel(int u,int v,const unsigned char * color_arr[], int idx){
     //todo: inefficient, change to for each lcd tile use SDL_RenderCopy
-    unsigned char (*p)[SCREEN_WIDTH*total_size][4] ;
-    p = (decltype(p)) lcd_effect_buffer;
+    PixelView p{lcd_effect_buffer, SCREEN_WIDTH*total_size};
     if(!enable_lcd_latency_effect){
         memcpy(p[u][v], color_arr[idx], 4);
     }else{
@@ -112,8 +119,7 @@ void Render(u64_t tick) {
   static const unsigned char * index_shadow_console[4]={white_color_shadow, near_white_color_shadow, near_black_color_shadow, black_color_shadow_console};
   //static const unsigned char * index_console[4]={white_color,near_white_color,near_black_color,black_color_console};
 
-  unsigned char (*p)[SCREEN_WIDTH*total_size][4] ;
-  p = (decltype(p)) lcd_effect_buffer;
+  PixelView p{lcd_effect_buffer, SCREEN_WIDTH*total_size};
 
   bool is_grey_mode= (get_lcd_segment_size() == SCREEN_WIDTH*2);
   if(console_on||!is_grey_mode){

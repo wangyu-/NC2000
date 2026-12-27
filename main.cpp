@@ -45,7 +45,7 @@ void init_resource() {
 
   if(listen_port>0) init_udp_server(listen_port);
 
-  lcd_effect_buffer = new unsigned char[SCREEN_HEIGHT*total_size* SCREEN_WIDTH*total_size * 4];
+  lcd_effect_buffer = (unsigned char*)new int[SCREEN_HEIGHT*total_size* SCREEN_WIDTH*total_size];
   memset(lcd_effect_buffer, 0, SCREEN_HEIGHT*total_size* SCREEN_WIDTH*total_size * 4);
 
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) < 0) {
