@@ -115,8 +115,8 @@ void main_loop() {
   u64_t last_key_pressed_tick = start_tick;
 
 
-  u64_t last_time_rtc=0;
-  u64_t current_time_rtc=0;
+  i64_t last_time_rtc=0;
+  i64_t current_time_rtc=0;
 
 
   while (loop) {
@@ -125,10 +125,10 @@ void main_loop() {
       last_time_rtc = current_time_rtc;
       current_time_rtc = get_real_time_ms();
       if(last_time_rtc && last_time_rtc > current_time_rtc) {
-        if(debug_level>=1) printf("oops, time goes back, last=%llu current=%llu, delta=%llu\n",last_time_rtc,current_time_rtc, current_time_rtc - last_time_rtc);
+        if(debug_level>=1) printf("oops, time goes back, last=%lld current=%lld, delta=%lld\n",last_time_rtc,current_time_rtc, current_time_rtc - last_time_rtc);
       }
-      if(last_time_rtc && current_time_rtc - last_time_rtc > 10*1000) {
-        if(debug_level>=1) printf("detected time jump last=%llu current=%llu, delta=%llu\n",last_time_rtc,current_time_rtc,current_time_rtc-last_time_rtc);
+      if(last_time_rtc && llabs(current_time_rtc - last_time_rtc) > 10*1000) {
+        if(debug_level>=1) printf("detected time jump last=%lld current=%lld, delta=%lld\n",last_time_rtc,current_time_rtc,current_time_rtc-last_time_rtc);
         //there is timejump in between, likely because of system sleep and recover
         if(nc2000mode||nc3000mode){
             sync_time_2000();
