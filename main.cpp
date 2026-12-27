@@ -73,6 +73,7 @@ void init_resource() {
     std::cout << "Failed to create lcd texture : " << SDL_GetError() << std::endl;
     exit(-1);
   }
+  SDL_SetTextureBlendMode(lcd_texture, SDL_BLENDMODE_NONE);
 
   string json_path = resolve_resource_path("resource/lcdstripe_slice_" + lcdstripe_suffix + ".json");
   string bmp_path = resolve_resource_path("resource/lcdstripe_" + lcdstripe_suffix + ".bmp");

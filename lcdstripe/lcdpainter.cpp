@@ -84,15 +84,25 @@ void MyLCDView::loadStripeTexture(const char * texpath, SDL_Renderer* render)
         const char* formatName = SDL_GetPixelFormatName(surface->format->format);
         printf("pixel format=%s, bpp=%d\n", formatName, surface->format->BytesPerPixel);
     }
+    if (surface->format->format != SDL_PIXELFORMAT_ARGB8888) {
+        SDL_Surface* converted = SDL_ConvertSurfaceFormat(surface, SDL_PIXELFORMAT_ARGB8888, 0);
+        SDL_FreeSurface(surface);
+        if (converted == NULL) {
+            printf("convert %s to ARGB8888 failed: %s\n", texpath, SDL_GetError());
+            exit(-1);
+        }
+        surface = converted;
+    }
 
     int width = surface->w;
     int height = surface->h;
     printf("lcdstripe: w %d h %d\n", width, height);
     
-    fLCDTexture = SDL_CreateTexture(render, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, width, height);
+    fLCDTexture = SDL_CreateTexture(render, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STATIC, width, height);
     void* buffer = malloc(width * height * 4);
     uint32_t* bufptr = (uint32_t*)buffer;
 
+    if (SDL_MUSTLOCK(surface)) SDL_LockSurface(surface);
     for(int i = 0; i < height; i++){
         for(int j=0;j<width;j++){
             uint32_t color= getpixel(surface, j, i);
@@ -117,6 +127,7 @@ void MyLCDView::loadStripeTexture(const char * texpath, SDL_Renderer* render)
             bufptr++;   
         }
     }
+    if (SDL_MUSTLOCK(surface)) SDL_UnlockSurface(surface);
     SDL_UpdateTexture(fLCDTexture, NULL, buffer, width * 4);
     free(buffer);
     SDL_FreeSurface(surface);
