@@ -165,7 +165,7 @@ void sound_push_dsp_samples(const int16_t* samples, int count) {
 }
 
 // Single audio mixing callback: pulls beeper (44100 Hz) and DSP (8 kHz), resamples DSP, mixes, clamps.
-static void audio_mix_cb(void* userdata, Uint8* stream, int len_bytes) {
+static void SDLCALL audio_mix_cb(void* userdata, Uint8* stream, int len_bytes) {
     // We open the device as AUDIO_S16SYS mono
     Sint16* out = (Sint16*)stream;
     const int frames = len_bytes / (int)sizeof(Sint16);

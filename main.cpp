@@ -181,6 +181,13 @@ void main_loop() {
         handle_key_wayback(event.key.keysym.sym,key_down);
       } else if (event.type == SDL_TEXTINPUT) {
         input_text(event.text.text);
+      } else if (event.type == SDL_MOUSEBUTTONDOWN) {
+        key_pressed = true;
+      } else if (event.type == SDL_WINDOWEVENT &&
+                 (event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
+                  event.window.event == SDL_WINDOWEVENT_MOVED ||
+                  event.window.event == SDL_WINDOWEVENT_RESTORED)) {
+        key_pressed = true;
       }
     }
 
