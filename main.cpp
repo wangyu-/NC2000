@@ -38,8 +38,6 @@ void init_resource() {
     if(debug_level>=1) printf("SDL_HINT_RENDER_DRIVER=%s\n", render_driver.c_str());
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, render_driver.c_str());
   }
-  int res1=SDL_SetThreadPriority(SDL_THREAD_PRIORITY_TIME_CRITICAL);
-  if(debug_level>=1) printf("SDL_SetThreadPriority returned %d\n", res1);
 
   if(listen_port>0) init_udp_server(listen_port);
 
@@ -81,7 +79,9 @@ void init_resource() {
   string bmp_path = resolve_resource_path("resource/lcdstripe_" + lcdstripe_suffix + ".bmp");
   lcdview = new MyLCDView(json_path.c_str());
   lcdview->loadStripeTexture(bmp_path.c_str(), renderer);
-  
+
+  int res1=SDL_SetThreadPriority(SDL_THREAD_PRIORITY_TIME_CRITICAL);
+  if(debug_level>=1) printf("SDL_SetThreadPriority returned %d\n", res1);
 }
 
 long long get_real_time_ms() {
