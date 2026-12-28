@@ -132,6 +132,7 @@ uint32_t LCD_INNER_REFRESH_INTERVAL=8; //unit ms
 uint32_t LCD_OUTER_REFRESH_INTERVAL=16;
 string lcdstripe_suffix;
 bool enable_lcd_debug = false;
+bool allow_resize = false;
 
 //value for SDL_HINT_RENDER_DRIVER. can be overridden by --sdl-hint-render-driver, an empty value disables the hint.
 string render_driver;

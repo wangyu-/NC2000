@@ -203,6 +203,7 @@ extern uint32_t LCD_OUTER_REFRESH_INTERVAL;
 extern string lcdstripe_suffix;
 
 extern bool enable_lcd_debug;
+extern bool allow_resize;
 
 // SDL_HINT_RENDER_DRIVER. empty means no hint is set.
 extern string render_driver;
