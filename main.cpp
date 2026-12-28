@@ -54,8 +54,8 @@ void init_resource() {
   }
   init_audio();
 
-  int win_w = lcd_scale * (SCREEN_WIDTH +LEFT_GAP +RIGHT_GAP-1) *total_size +(LEFT_GAP_EXTRA+RIGHT_GAP_EXTRA)*lcd_scale;
-  int win_h = lcd_scale * SCREEN_HEIGHT *total_size;
+  int win_w = lcd_scale * (SCREEN_WIDTH +LEFT_GAP +RIGHT_GAP-1) *total_size +(LEFT_GAP_EXTRA+RIGHT_GAP_EXTRA+LCD_BORDER*2)*lcd_scale;
+  int win_h = lcd_scale * SCREEN_HEIGHT *total_size + LCD_BORDER*2*lcd_scale;
   window =
     SDL_CreateWindow(get_str_of_mode().c_str(), 0, 40, win_w, win_h, allow_resize ? SDL_WINDOW_RESIZABLE : 0);
   if (!window) {

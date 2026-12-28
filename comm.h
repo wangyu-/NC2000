@@ -189,6 +189,7 @@ const int32_t RIGHT_GAP=7;
 
 extern int32_t LEFT_GAP_EXTRA; //unit pixel
 extern int32_t RIGHT_GAP_EXTRA;
+const int32_t LCD_BORDER=1;
 
 extern int pixel_size;
 extern int gap_size;

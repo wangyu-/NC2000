@@ -202,19 +202,19 @@ void Render(u64_t tick) {
   if (out_w != last_out_w || out_h != last_out_h) {
     last_out_w = out_w;
     last_out_h = out_h;
-    int base_w = (SCREEN_WIDTH + LEFT_GAP + RIGHT_GAP - 1) * total_size + LEFT_GAP_EXTRA + RIGHT_GAP_EXTRA;
-    int base_h = SCREEN_HEIGHT * total_size;
+    int base_w = (SCREEN_WIDTH + LEFT_GAP + RIGHT_GAP - 1) * total_size + LEFT_GAP_EXTRA + RIGHT_GAP_EXTRA + LCD_BORDER * 2;
+    int base_h = SCREEN_HEIGHT * total_size + LCD_BORDER * 2;
     bool int_scale = out_w > 0 && out_h > 0 &&
       (((int64_t)out_w * base_h <= (int64_t)out_h * base_w) ? (out_w % base_w == 0) : (out_h % base_h == 0));
     SDL_SetTextureScaleMode(lcd_texture, int_scale ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
   }
 
     static SDL_Rect destination =
-    { LEFT_GAP* lcd_scale *total_size + LEFT_GAP_EXTRA*lcd_scale, 0, SCREEN_WIDTH* lcd_scale *total_size, SCREEN_HEIGHT * lcd_scale *total_size };
+    { (LEFT_GAP*total_size + LEFT_GAP_EXTRA + LCD_BORDER)*lcd_scale, LCD_BORDER*lcd_scale, SCREEN_WIDTH* lcd_scale *total_size, SCREEN_HEIGHT * lcd_scale *total_size };
 
   static SDL_Rect source2 = { 1*total_size, 0, (SCREEN_WIDTH-1)*total_size, SCREEN_HEIGHT*total_size };
   static SDL_Rect destination2 =
-    { LEFT_GAP* lcd_scale *total_size + LEFT_GAP_EXTRA*lcd_scale, 0, (SCREEN_WIDTH -1)* lcd_scale *total_size, SCREEN_HEIGHT * lcd_scale *total_size };
+    { (LEFT_GAP*total_size + LEFT_GAP_EXTRA + LCD_BORDER)*lcd_scale, LCD_BORDER*lcd_scale, (SCREEN_WIDTH -1)* lcd_scale *total_size, SCREEN_HEIGHT * lcd_scale *total_size };
   if(console_on) SDL_RenderCopy(renderer, lcd_texture, &source, &destination);
   else SDL_RenderCopy(renderer, lcd_texture, &source2, &destination2);
 

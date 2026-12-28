@@ -401,10 +401,12 @@ void MyLCDView::paint(SDL_Renderer* render, bool lcdon, bool draw_stripe)
     int dst_w = 0, dst_h = 0;
     SDL_RenderGetLogicalSize(render, &dst_w, &dst_h);
     if (dst_w <= 0 || dst_h <= 0) SDL_GetRendererOutputSize(render, &dst_w, &dst_h);
-    float scale = (float)dst_w / fLCDWidth;
-    if ((float)dst_h / fLCDHeight < scale) scale = (float)dst_h / fLCDHeight;
-    float ox = (dst_w - fLCDWidth * scale) * 0.5f;
-    float oy = (dst_h - fLCDHeight * scale) * 0.5f;
+    int border = LCD_BORDER * lcd_scale;
+    int content_w = dst_w - border * 2, content_h = dst_h - border * 2;
+    float scale = (float)content_w / fLCDWidth;
+    if ((float)content_h / fLCDHeight < scale) scale = (float)content_h / fLCDHeight;
+    float ox = border + (content_w - fLCDWidth * scale) * 0.5f;
+    float oy = border + (content_h - fLCDHeight * scale) * 0.5f;
     //SDL_SetRenderDrawColor(render, 0xFF, 0xFD, 0xE8, 0xFF);
     SDL_SetRenderDrawColor(render, 0xFF*r_scale, 0xFF*g_scale, 0xFF*b_scale, 0xFF);
     SDL_RenderClear(render);
