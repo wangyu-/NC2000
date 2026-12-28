@@ -401,7 +401,7 @@ void MyLCDView::paint(SDL_Renderer* render, bool lcdon, bool draw_stripe)
     int dst_w = 0, dst_h = 0;
     SDL_RenderGetLogicalSize(render, &dst_w, &dst_h);
     if (dst_w <= 0 || dst_h <= 0) SDL_GetRendererOutputSize(render, &dst_w, &dst_h);
-    int border = LCD_BORDER * lcd_scale;
+    int border = LCD_BORDER;
     int content_w = dst_w - border * 2, content_h = dst_h - border * 2;
     float scale = (float)content_w / fLCDWidth;
     if ((float)content_h / fLCDHeight < scale) scale = (float)content_h / fLCDHeight;
