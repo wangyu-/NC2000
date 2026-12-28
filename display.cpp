@@ -19,27 +19,26 @@ struct PixelView {
     }
 };
 
-inline void handle_pixel(int u,int v,const unsigned char * color_arr[], int idx){
+inline void handle_pixel(unsigned char *dst, const unsigned char *color){
     //todo: inefficient, change to for each lcd tile use SDL_RenderCopy
-    PixelView p{lcd_effect_buffer, SCREEN_WIDTH*total_size};
     if(!enable_lcd_latency_effect){
-        memcpy(p[u][v], color_arr[idx], 4);
+        memcpy(dst, color, 4);
     }else{
       for(int i=1;i<4;i++){
-        if( color_arr[idx][i]<p[u][v][i] ){//value smaller means darker, which mean higher voltage on wqx
+        if( color[i]<dst[i] ){//value smaller means darker, which mean higher voltage on wqx
           //voltage increasing
-          unsigned int delta=p[u][v][i]- color_arr[idx][i];
+          unsigned int delta=dst[i]- color[i];
           delta*=lcd_effect_charge_a;
           delta/=lcd_effect_charge_b;
           if(delta==0) delta++;
-          p[u][v][i]-=delta;
-        } else if(color_arr[idx][i]>p[u][v][i]){
+          dst[i]-=delta;
+        } else if(color[i]>dst[i]){
           //voltage reducing
-          unsigned int delta=color_arr[idx][i]-p[u][v][i];
+          unsigned int delta=color[i]-dst[i];
           delta*=lcd_effect_discharge_a;
           delta/=lcd_effect_discharge_b;
           if(delta==0) delta++;
-          p[u][v][i]+=delta;
+          dst[i]+=delta;
         }
       }
     }
@@ -136,12 +135,12 @@ void Render(u64_t tick) {
         int u=r*total_size;
         int v=c*total_size;
         if(console_on) {
-          handle_pixel(u,v,index_console,value);
-          if(gap_size)handle_pixel(u,v+total_size-1,index_shadow_console,value);
+          handle_pixel(p[u][v], index_console[value]);
+          if(gap_size)handle_pixel(p[u][v+total_size-1], index_shadow_console[value]);
         }
         else {
-          handle_pixel(u,v,index,value);
-          if(gap_size)handle_pixel(u,v+total_size-1,index_shadow,value);
+          handle_pixel(p[u][v], index[value]);
+          if(gap_size)handle_pixel(p[u][v+total_size-1], index_shadow[value]);
         }
         if(!do_SDL_refresh) continue;
         int v1=*(int*)p[u][v];
@@ -173,8 +172,8 @@ void Render(u64_t tick) {
         }
         int u=r*total_size;
         int v=c*total_size;
-        handle_pixel(u,v,index,value);
-        if(gap_size)handle_pixel(u,v+total_size-1,index_shadow,value);
+        handle_pixel(p[u][v], index[value]);
+        if(gap_size)handle_pixel(p[u][v+total_size-1], index_shadow[value]);
         if(!do_SDL_refresh) continue;
         int v1=*(int*)p[u][v];
         int v2=*(int*)p[u][v+total_size-1];
