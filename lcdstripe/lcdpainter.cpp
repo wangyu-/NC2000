@@ -103,6 +103,7 @@ void MyLCDView::loadStripeTexture(const char * texpath, SDL_Renderer* render)
         printf("create lcdstripe texture failed: %s\n", SDL_GetError());
         exit(-1);
     }
+    SDL_SetTextureScaleMode(fLCDTexture, SDL_ScaleModeNearest);
     void* buffer = malloc(width * height * 4);
     uint32_t* bufptr = (uint32_t*)buffer;
 
