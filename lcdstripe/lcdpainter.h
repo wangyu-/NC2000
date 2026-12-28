@@ -21,6 +21,7 @@ private:
     SDL_Texture* fLCDTexture;
     int fTextureWidth, fTextureHeight;
     int fLCDWidth, fLCDHeight;
+    float fScale = 1.0f, fOffsetX = 0.0f, fOffsetY = 0.0f;
     unsigned char fPixel[160*80]; // TODO: bit or gray
     unsigned char fPixelNC3000[80]={}; // NC3000 compatibility layer
 public:

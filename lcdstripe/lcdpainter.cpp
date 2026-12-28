@@ -104,6 +104,14 @@ void MyLCDView::loadStripeTexture(const char * texpath, SDL_Renderer* render)
         exit(-1);
     }
     SDL_SetTextureScaleMode(fLCDTexture, SDL_ScaleModeNearest);
+    SDL_SetTextureBlendMode(fLCDTexture, SDL_BLENDMODE_BLEND);
+    int dst_w = 0, dst_h = 0;
+    SDL_RenderGetLogicalSize(render, &dst_w, &dst_h);
+    int content_w = dst_w - LCD_BORDER * 2, content_h = dst_h - LCD_BORDER * 2;
+    fScale = (float)content_w / fLCDWidth;
+    if ((float)content_h / fLCDHeight < fScale) fScale = (float)content_h / fLCDHeight;
+    fOffsetX = LCD_BORDER + (content_w - fLCDWidth * fScale) * 0.5f;
+    fOffsetY = LCD_BORDER + (content_h - fLCDHeight * fScale) * 0.5f;
     void* buffer = malloc(width * height * 4);
     uint32_t* bufptr = (uint32_t*)buffer;
 
@@ -398,21 +406,11 @@ void MyLCDView::setPixel(int x, int y, unsigned char value)
 
 void MyLCDView::paint(SDL_Renderer* render, bool lcdon, bool draw_stripe)
 {
-    int dst_w = 0, dst_h = 0;
-    SDL_RenderGetLogicalSize(render, &dst_w, &dst_h);
-    if (dst_w <= 0 || dst_h <= 0) SDL_GetRendererOutputSize(render, &dst_w, &dst_h);
-    int border = LCD_BORDER;
-    int content_w = dst_w - border * 2, content_h = dst_h - border * 2;
-    float scale = (float)content_w / fLCDWidth;
-    if ((float)content_h / fLCDHeight < scale) scale = (float)content_h / fLCDHeight;
-    float ox = border + (content_w - fLCDWidth * scale) * 0.5f;
-    float oy = border + (content_h - fLCDHeight * scale) * 0.5f;
     //SDL_SetRenderDrawColor(render, 0xFF, 0xFD, 0xE8, 0xFF);
     SDL_SetRenderDrawColor(render, 0xFF*r_scale, 0xFF*g_scale, 0xFF*b_scale, 0xFF);
     SDL_RenderClear(render);
-    SDL_SetTextureBlendMode(fLCDTexture, SDL_BLENDMODE_BLEND);
     if (lcdon) {
-        SDL_FRect a{ ox, oy, fLCDEmpty.w * scale, fLCDEmpty.h * scale };
+        SDL_FRect a{ fOffsetX, fOffsetY, fLCDEmpty.w * fScale, fLCDEmpty.h * fScale };
         SDL_RenderCopyF(render, fLCDTexture, &fLCDEmpty, &a);
     }
 
@@ -438,23 +436,10 @@ void MyLCDView::paint(SDL_Renderer* render, bool lcdon, bool draw_stripe)
         if (pixel) {
             SDL_SetTextureAlphaMod(fLCDTexture, alpha); 
             TLCDStripe* item = &fLCDStripes[y];
-            SDL_FRect a{ ox + item->left * scale, oy + item->top * scale, item->texture.w * scale, item->texture.h * scale };
+            SDL_FRect a{ fOffsetX + item->left * fScale, fOffsetY + item->top * fScale, item->texture.w * fScale, item->texture.h * fScale };
             SDL_RenderCopyF(render, fLCDTexture, &item->texture, &a);
             SDL_SetTextureAlphaMod(fLCDTexture, 255); //in case forget restore
         }
-    }
-    SDL_Rect dest{ fLCDPixelPoint.x, fLCDPixelPoint.y, fLCDPixel.w, fLCDPixel.h };
-    
-    if(false) for (int y = 0; y < 80; y++) {
-        for (int x = 1; x < 160; x++) {
-            bool pixel = fPixel[160 * y + x];
-            if (pixel) {
-                SDL_RenderCopy(render, fLCDTexture, &fLCDPixel, &dest);
-            }
-            dest.x += fLCDPixel.w;
-        }
-        dest.x = fLCDPixelPoint.x;
-        dest.y += fLCDPixel.h;
     }
 }
 
