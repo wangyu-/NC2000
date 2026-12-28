@@ -52,14 +52,12 @@ void init_resource() {
   }
   init_audio();
 
-  int base_w = (SCREEN_WIDTH + LEFT_GAP + RIGHT_GAP - 1) * total_size + LEFT_GAP_EXTRA + RIGHT_GAP_EXTRA + LCD_BORDER * 2;
-  int base_h = SCREEN_HEIGHT * total_size + LCD_BORDER * 2;
   Uint32 win_flags = allow_resize ? SDL_WINDOW_RESIZABLE : 0;
 #ifdef __APPLE__
   win_flags |= SDL_WINDOW_ALLOW_HIGHDPI;
 #endif
   window =
-    SDL_CreateWindow(get_str_of_mode().c_str(), 0, 40, base_w * lcd_scale, base_h * lcd_scale, win_flags);
+    SDL_CreateWindow(get_str_of_mode().c_str(), 0, 40, logical_w * lcd_scale, logical_h * lcd_scale, win_flags);
   if (!window) {
     std::cout << "Failed to create window : " << SDL_GetError() << std::endl;
     exit(-1);
@@ -70,7 +68,7 @@ void init_resource() {
     std::cout << "Failed to create renderer : " << SDL_GetError() << std::endl;
     exit(-1);
   }
-  SDL_RenderSetLogicalSize(renderer, base_w, base_h);
+  SDL_RenderSetLogicalSize(renderer, logical_w, logical_h);
   lcd_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR32,
     SDL_TEXTUREACCESS_STREAMING, SCREEN_WIDTH * total_size, SCREEN_HEIGHT * total_size);
   if (!lcd_texture) {

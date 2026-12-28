@@ -157,10 +157,8 @@ void Render(u64_t tick) {
   if (out_w != last_out_w || out_h != last_out_h) {
     last_out_w = out_w;
     last_out_h = out_h;
-    int base_w = 0, base_h = 0;
-    SDL_RenderGetLogicalSize(renderer, &base_w, &base_h);
-    bool int_scale = out_w > 0 && out_h > 0 && base_w > 0 && base_h > 0 &&
-      (((int64_t)out_w * base_h <= (int64_t)out_h * base_w) ? (out_w % base_w == 0) : (out_h % base_h == 0));
+    bool int_scale = out_w > 0 && out_h > 0 &&
+      (((int64_t)out_w * logical_h <= (int64_t)out_h * logical_w) ? (out_w % logical_w == 0) : (out_h % logical_h == 0));
     SDL_SetTextureScaleMode(lcd_texture, int_scale ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
   }
 

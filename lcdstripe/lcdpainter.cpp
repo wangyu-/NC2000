@@ -105,13 +105,6 @@ void MyLCDView::loadStripeTexture(const char * texpath, SDL_Renderer* render)
     }
     SDL_SetTextureScaleMode(fLCDTexture, SDL_ScaleModeNearest);
     SDL_SetTextureBlendMode(fLCDTexture, SDL_BLENDMODE_BLEND);
-    int dst_w = 0, dst_h = 0;
-    SDL_RenderGetLogicalSize(render, &dst_w, &dst_h);
-    int content_w = dst_w - LCD_BORDER * 2, content_h = dst_h - LCD_BORDER * 2;
-    fScale = (float)content_w / fLCDWidth;
-    if ((float)content_h / fLCDHeight < fScale) fScale = (float)content_h / fLCDHeight;
-    fOffsetX = LCD_BORDER + (content_w - fLCDWidth * fScale) * 0.5f;
-    fOffsetY = LCD_BORDER + (content_h - fLCDHeight * fScale) * 0.5f;
     void* buffer = malloc(width * height * 4);
     uint32_t* bufptr = (uint32_t*)buffer;
 
@@ -325,6 +318,12 @@ void MyLCDView::initLCDStripe(const char* jsonpath)
 
     fLCDPixelPoint.x = Pixel.left;
     fLCDPixelPoint.y = Pixel.top;
+
+    int content_w = logical_w - LCD_BORDER * 2, content_h = logical_h - LCD_BORDER * 2;
+    fScale = (float)content_w / fLCDWidth;
+    if ((float)content_h / fLCDHeight < fScale) fScale = (float)content_h / fLCDHeight;
+    fOffsetX = LCD_BORDER + (content_w - fLCDWidth * fScale) * 0.5f;
+    fOffsetY = LCD_BORDER + (content_h - fLCDHeight * fScale) * 0.5f;
 }
 
 static int nc3000_remap(int y){

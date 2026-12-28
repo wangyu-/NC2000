@@ -129,6 +129,8 @@ int pixel_size=4;
 int gap_size=1;
 int lcd_scale=1;
 int total_size;
+int logical_w;
+int logical_h;
 
 bool enable_lcd_latency_effect = true;
 uint32_t LCD_INNER_REFRESH_INTERVAL=8; //unit ms
@@ -208,6 +210,8 @@ void init_parameters(){
     ===================
     */
     total_size=pixel_size+gap_size;
+    logical_w = (SCREEN_WIDTH + LEFT_GAP + RIGHT_GAP - 1) * total_size + LEFT_GAP_EXTRA + RIGHT_GAP_EXTRA + LCD_BORDER * 2;
+    logical_h = SCREEN_HEIGHT * total_size + LCD_BORDER * 2;
 
 }
 

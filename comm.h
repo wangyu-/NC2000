@@ -195,6 +195,8 @@ extern int pixel_size;
 extern int gap_size;
 extern int lcd_scale;
 extern int total_size;
+extern int logical_w;
+extern int logical_h;
 
 extern bool enable_lcd_latency_effect;
 
