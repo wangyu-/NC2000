@@ -367,6 +367,8 @@ static void SDLCALL mic_capture_cb(void* userdata, Uint8* stream, int len) {
 
 uint16_t mic_read_sample() {
     if (!g_capture_device) return 0x8000;
+    static uint64_t last_empty_tick = 0;
+    if (last_empty_tick && SDL_GetTicks64() - last_empty_tick < 2) return 0x8000;
     int16_t raw = 0;
     bool has_sample = false;
     SDL_LockAudioDevice(g_capture_device);
@@ -376,7 +378,11 @@ uint16_t mic_read_sample() {
         has_sample = true;
     }
     SDL_UnlockAudioDevice(g_capture_device);
-    if (!has_sample) return 0x8000;
+    if (!has_sample) {
+        last_empty_tick = SDL_GetTicks64();
+        return 0x8000;
+    }
+    last_empty_tick = 0;
 
     // Software MIC preamp + ALC (mimics SPDC1024 analog preamp/ALC when ADCFFC.AGCE is enabled):
     // up to 16x gain so normal speech crosses NC1020tw VOX (< $6F),
