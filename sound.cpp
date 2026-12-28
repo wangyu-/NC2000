@@ -3,6 +3,7 @@
 #include "state.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 
 extern nc2k_states_t nc2k_states;
@@ -23,8 +24,35 @@ struct BeeperSignal{
     int value;
 };
 
+template <typename T, uint32_t N>
+class SpscRing {
+    static_assert((N & (N - 1)) == 0, "N must be power of two");
+    T buf_[N];
+    std::atomic<uint32_t> write_idx_{0};
+    std::atomic<uint32_t> read_idx_{0};
+public:
+    uint32_t size() const {
+        return write_idx_.load(std::memory_order_acquire) - read_idx_.load(std::memory_order_acquire);
+    }
+    bool empty() const { return size() == 0; }
+    bool push(T v, uint32_t limit = N) {
+        uint32_t w = write_idx_.load(std::memory_order_relaxed);
+        if (w - read_idx_.load(std::memory_order_acquire) >= limit) return false;
+        buf_[w & (N - 1)] = v;
+        write_idx_.store(w + 1, std::memory_order_release);
+        return true;
+    }
+    bool pop(T& out) {
+        uint32_t r = read_idx_.load(std::memory_order_relaxed);
+        if (r == write_idx_.load(std::memory_order_acquire)) return false;
+        out = buf_[r & (N - 1)];
+        read_idx_.store(r + 1, std::memory_order_release);
+        return true;
+    }
+};
+
 static BeeperSignal last_beeper{};
-static deque<signed short> sound_stream_beeper;
+static SpscRing<signed short, 4096> sound_stream_beeper;
 /*buffer to SDL_QueueAudio */
 //static vector<signed short> beeper_buffer; 
 
@@ -50,7 +78,7 @@ dsp
 ==============
 */
 
-static deque<signed short> sound_stream_dsp_host;
+static SpscRing<signed short, 2048> sound_stream_dsp_host;
 /*
 static long long last_audio_queue_check_time=0;
 static long long last_audio_queue_increase_time=0;
@@ -77,14 +105,9 @@ void manipulate_beeper(int a){
     last_beeper.cycle=current_cycle;
 
     if(samples_end>samples_start){
-        if (g_audio_device) SDL_LockAudioDevice(g_audio_device);
         for(int i=0;i<(samples_end-samples_start);i++){
-            if(sound_stream_beeper.size() > 4096) {//avoid beeper queue too large. 4096 samples =~ 90ms
-                break;
-            }
-            sound_stream_beeper.push_back(4000*last_beeper.value);
+            if(!sound_stream_beeper.push(4000*last_beeper.value)) break;
         }
-        if (g_audio_device) SDL_UnlockAudioDevice(g_audio_device);
     }
 
     last_beeper.value=a;
@@ -128,8 +151,8 @@ static float  g_dsp_s0 = 0.0f;    // last DSP sample
 static float  g_dsp_s1 = 0.0f;    // next DSP sample (lookahead)
 static bool   g_dsp_buffering = true;
 static int    g_dsp_idle_cbs = 0;
-static int    g_dsp_pushed_since_cb = 0;
-static int    g_debug_dsp_dropped_since_cb = 0;
+static std::atomic<int> g_dsp_pushed_since_cb{0};
+static std::atomic<int> g_debug_dsp_dropped_since_cb{0};
 static double g_dsp_rate_scale = 1.0;
 
 static const double g_dsp_ratio = (double)DSP_AUDIO_HZ / (double)BEEPER_AUDIO_HZ;
@@ -143,25 +166,22 @@ static inline Sint16 clamp_s16(int x) {
 void sound_push_dsp_samples(const int16_t* samples, int count) {
     if (count <= 0) return;
 
-    if (g_audio_device) SDL_LockAudioDevice(g_audio_device);
     if (enable_debug_dsp && sound_stream_dsp_host.empty()) {
         std::printf("[audio] host dsp queue drained\n");
     }
     int pushed = 0;
     int debug_dsp_dropped = 0;
     for (int i = 0; i < count; ++i) {
-        if ((int)sound_stream_dsp_host.size() >= dsp_drop_len_host) {
+        if (!sound_stream_dsp_host.push(samples[i], dsp_drop_len_host)) {
             debug_dsp_dropped += (count - i);
             break;
         }
-        sound_stream_dsp_host.push_back(samples[i]);
         ++pushed;
     }
-    g_dsp_pushed_since_cb += pushed;
+    g_dsp_pushed_since_cb.fetch_add(pushed, std::memory_order_relaxed);
     if (enable_debug_dsp) {
-        g_debug_dsp_dropped_since_cb += debug_dsp_dropped;
+        g_debug_dsp_dropped_since_cb.fetch_add(debug_dsp_dropped, std::memory_order_relaxed);
     }
-    if (g_audio_device) SDL_UnlockAudioDevice(g_audio_device);
 }
 
 // Single audio mixing callback: pulls beeper (44100 Hz) and DSP (8 kHz), resamples DSP, mixes, clamps.
@@ -176,10 +196,8 @@ static void SDLCALL audio_mix_cb(void* userdata, Uint8* stream, int len_bytes) {
 
     // Update adaptive DSP resample scale once per callback based on host queue level.
     const int q = (int)sound_stream_dsp_host.size();
-    const int pushed = g_dsp_pushed_since_cb;
-    const int debug_dsp_dropped = g_debug_dsp_dropped_since_cb;
-    g_dsp_pushed_since_cb = 0;
-    g_debug_dsp_dropped_since_cb = 0;
+    const int pushed = g_dsp_pushed_since_cb.exchange(0, std::memory_order_relaxed);
+    const int debug_dsp_dropped = g_debug_dsp_dropped_since_cb.exchange(0, std::memory_order_relaxed);
     if (pushed > 0) {
         g_dsp_idle_cbs = 0;
     } else if (g_dsp_idle_cbs < 100) {
@@ -207,9 +225,9 @@ static void SDLCALL audio_mix_cb(void* userdata, Uint8* stream, int len_bytes) {
         // 1) Beeper @ output rate (44100 Hz)
         int beeper_sample = 0;
 		if(enable_beeper){
-			if (!sound_stream_beeper.empty()) {
-				beeper_sample = sound_stream_beeper.front();
-				sound_stream_beeper.pop_front();
+			signed short s;
+			if (sound_stream_beeper.pop(s)) {
+				beeper_sample = s;
 				last_beeper_sample=beeper_sample;
 			}else{
 				beeper_sample=last_beeper_sample;
@@ -224,9 +242,9 @@ static void SDLCALL audio_mix_cb(void* userdata, Uint8* stream, int len_bytes) {
             while (g_dsp_phase >= 1.0) {
                 g_dsp_phase -= 1.0;
                 g_dsp_s0 = g_dsp_s1;
-                if (!sound_stream_dsp_host.empty()) {
-                    g_dsp_s1 = (float)sound_stream_dsp_host.front();
-                    sound_stream_dsp_host.pop_front();
+                signed short dsp_s;
+                if (sound_stream_dsp_host.pop(dsp_s)) {
+                    g_dsp_s1 = (float)dsp_s;
                 } else {
                     // Exponential decay to zero on drain to avoid hard-step clicks
                     g_dsp_s1 *= 0.92f;
@@ -287,8 +305,8 @@ void init_audio() {
     g_dsp_s1 = 0.0f;
     g_dsp_buffering = true;
     g_dsp_idle_cbs = 0;
-    g_dsp_pushed_since_cb = 0;
-    g_debug_dsp_dropped_since_cb = 0;
+    g_dsp_pushed_since_cb.store(0, std::memory_order_relaxed);
+    g_debug_dsp_dropped_since_cb.store(0, std::memory_order_relaxed);
     g_dsp_rate_scale = 1.0;
 
     if(g_audio_device){
