@@ -112,74 +112,35 @@ void Render(u64_t tick) {
 
   PixelView p{lcd_effect_buffer, SCREEN_WIDTH*total_size};
 
-  bool is_grey_mode= (get_lcd_segment_size() == SCREEN_WIDTH*2);
-  if(console_on||!is_grey_mode){
-    for (int i = 0; i < SCREEN_WIDTH * SCREEN_HEIGHT/8; ++i) {
-      for (int j = 0; j < 8; ++j) {
-        bool pixel = (lcd_buf[i] & (1 << (7 - j))) != 0;
-        int pos=i*8+j;
-        int value= pixel? 3:0;
-        int r=pos/160;
-        int c=pos%160;
-        if(c==0){
-          lcdview->setPixel(0, r, value );
-        }
-        int u=r*total_size;
-        int v=c*total_size;
-        if(console_on) {
-          handle_pixel(p[u][v], index_console[value]);
-          if(gap_size)handle_pixel(p[u][v+total_size-1], index_shadow_console[value]);
-        }
-        else {
-          handle_pixel(p[u][v], index[value]);
-          if(gap_size)handle_pixel(p[u][v+total_size-1], index_shadow[value]);
-        }
-        if(!do_SDL_refresh) continue;
-        int v1=*(int*)p[u][v];
-        int v2=*(int*)p[u][v+total_size-1];
-        for(int i=0;i<pixel_size;i++){
-            int *p2=(int*)p[u+i][v];
-            for(int j=0;j<pixel_size;j++){
-                *(p2++) = v1;
-            }
-        }
-        for(int i=0;i<gap_size;i++){
-          for(int j=0;j<total_size;j++){
-              *(int*)p[u+j][v+pixel_size+i] = v2;
-              *(int*)p[u+pixel_size+i][v+j] = v2;
-          }
-        }
-
+  bool is_grey_mode = !console_on && (get_lcd_segment_size() == SCREEN_WIDTH*2);
+  const unsigned char **pal = console_on ? index_console : index;
+  const unsigned char **pal_shadow = console_on ? index_shadow_console : index_shadow;
+  for (int r = 0; r < SCREEN_HEIGHT; ++r) {
+    const uint8_t *row_buf = lcd_buf + r * (is_grey_mode ? SCREEN_WIDTH/4 : SCREEN_WIDTH/8);
+    int u = r * total_size;
+    for (int c = 0; c < SCREEN_WIDTH; ++c) {
+      int value = is_grey_mode
+        ? ((row_buf[c >> 2] >> (6 - (c & 3) * 2)) & 0x03)
+        : (((row_buf[c >> 3] >> (7 - (c & 7))) & 1) ? 3 : 0);
+      if (c == 0) {
+        lcdview->setPixel(0, r, value);
       }
-    }
-  }else {
-    for (int i = 0; i < SCREEN_WIDTH * SCREEN_HEIGHT/8 *2; ++i) {
-      for (int j = 0; j < 4; ++j) {
-        uint8_t value=(lcd_buf[i]>>(6-j*2)) &0x03;
-        int pos=(i*8+j*2)/2;
-        int r=pos/160;
-        int c=pos%160;
-        if(c==0){
-          lcdview->setPixel(0, r, value );
+      int v = c * total_size;
+      handle_pixel(p[u][v], pal[value]);
+      if (gap_size) handle_pixel(p[u][v+total_size-1], pal_shadow[value]);
+      if (!do_SDL_refresh) continue;
+      int v1 = *(int*)p[u][v];
+      int v2 = *(int*)p[u][v+total_size-1];
+      for (int di = 0; di < pixel_size; di++) {
+        int *p2 = (int*)p[u+di][v];
+        for (int dj = 0; dj < pixel_size; dj++) {
+          *(p2++) = v1;
         }
-        int u=r*total_size;
-        int v=c*total_size;
-        handle_pixel(p[u][v], index[value]);
-        if(gap_size)handle_pixel(p[u][v+total_size-1], index_shadow[value]);
-        if(!do_SDL_refresh) continue;
-        int v1=*(int*)p[u][v];
-        int v2=*(int*)p[u][v+total_size-1];
-        for(int i=0;i<pixel_size;i++){
-            int *p2=(int*)p[u+i][v];
-            for(int j=0;j<pixel_size;j++){
-                *(p2++) = v1;
-            }
-        }
-        for(int i=0;i<gap_size;i++){
-          for(int j=0;j<total_size;j++){
-              *(int*)p[u+j][v+pixel_size+i] = v2;
-              *(int*)p[u+pixel_size+i][v+j] = v2;
-          }
+      }
+      for (int di = 0; di < gap_size; di++) {
+        for (int dj = 0; dj < total_size; dj++) {
+          *(int*)p[u+dj][v+pixel_size+di] = v2;
+          *(int*)p[u+pixel_size+di][v+dj] = v2;
         }
       }
     }
