@@ -43,8 +43,8 @@ void init_resource() {
 
   if(listen_port>0) init_udp_server(listen_port);
 
-  lcd_effect_buffer = (unsigned char*)new int[SCREEN_HEIGHT*total_size* SCREEN_WIDTH*total_size];
-  memset(lcd_effect_buffer, 0, SCREEN_HEIGHT*total_size* SCREEN_WIDTH*total_size * 4);
+  lcd_effect_buffer = (unsigned char*)new int[SCREEN_HEIGHT*cell_size* SCREEN_WIDTH*cell_size];
+  memset(lcd_effect_buffer, 0, SCREEN_HEIGHT*cell_size* SCREEN_WIDTH*cell_size * 4);
 
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) < 0) {
     std::cout << " Failed to initialize SDL : " << SDL_GetError() << std::endl;
@@ -70,7 +70,7 @@ void init_resource() {
   }
   SDL_RenderSetLogicalSize(renderer, logical_w, logical_h);
   lcd_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR32,
-    SDL_TEXTUREACCESS_STREAMING, SCREEN_WIDTH * total_size, SCREEN_HEIGHT * total_size);
+    SDL_TEXTUREACCESS_STREAMING, SCREEN_WIDTH * cell_size, SCREEN_HEIGHT * cell_size);
   if (!lcd_texture) {
     std::cout << "Failed to create lcd texture : " << SDL_GetError() << std::endl;
     exit(-1);

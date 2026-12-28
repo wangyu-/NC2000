@@ -77,7 +77,7 @@ void Render(u64_t tick) {
     CopyLcdBuffer(lcd_buf);
   }
   
-  static SDL_Rect source = { 0, 0, SCREEN_WIDTH*total_size, SCREEN_HEIGHT*total_size };
+  static SDL_Rect source = { 0, 0, SCREEN_WIDTH*cell_size, SCREEN_HEIGHT*cell_size };
   bool do_SDL_refresh = (tick/LCD_OUTER_REFRESH_INTERVAL != last_outer_render_tick/LCD_OUTER_REFRESH_INTERVAL);
   
   static const unsigned char colors[4]={245,180,105,0};
@@ -110,14 +110,14 @@ void Render(u64_t tick) {
   static const unsigned char * index_shadow_console[4]={white_color_shadow, near_white_color_shadow, near_black_color_shadow, black_color_shadow_console};
   //static const unsigned char * index_console[4]={white_color,near_white_color,near_black_color,black_color_console};
 
-  PixelView p{lcd_effect_buffer, SCREEN_WIDTH*total_size};
+  PixelView p{lcd_effect_buffer, SCREEN_WIDTH*cell_size};
 
   bool is_grey_mode = !console_on && (get_lcd_segment_size() == SCREEN_WIDTH*2);
   const unsigned char **pal = console_on ? index_console : index;
   const unsigned char **pal_shadow = console_on ? index_shadow_console : index_shadow;
   for (int r = 0; r < SCREEN_HEIGHT; ++r) {
     const uint8_t *row_buf = lcd_buf + r * (is_grey_mode ? SCREEN_WIDTH/4 : SCREEN_WIDTH/8);
-    int u = r * total_size;
+    int u = r * cell_size;
     for (int c = 0; c < SCREEN_WIDTH; ++c) {
       int value = is_grey_mode
         ? ((row_buf[c >> 2] >> (6 - (c & 3) * 2)) & 0x03)
@@ -125,12 +125,12 @@ void Render(u64_t tick) {
       if (c == 0) {
         lcdview->setPixel(0, r, value);
       }
-      int v = c * total_size;
+      int v = c * cell_size;
       handle_pixel(p[u][v], pal[value]);
-      if (gap_size) handle_pixel(p[u][v+total_size-1], pal_shadow[value]);
+      if (gap_size) handle_pixel(p[u][v+cell_size-1], pal_shadow[value]);
       if (!do_SDL_refresh) continue;
       int v1 = *(int*)p[u][v];
-      int v2 = *(int*)p[u][v+total_size-1];
+      int v2 = *(int*)p[u][v+cell_size-1];
       for (int di = 0; di < pixel_size; di++) {
         int *p2 = (int*)p[u+di][v];
         for (int dj = 0; dj < pixel_size; dj++) {
@@ -138,7 +138,7 @@ void Render(u64_t tick) {
         }
       }
       for (int di = 0; di < gap_size; di++) {
-        for (int dj = 0; dj < total_size; dj++) {
+        for (int dj = 0; dj < cell_size; dj++) {
           *(int*)p[u+dj][v+pixel_size+di] = v2;
           *(int*)p[u+pixel_size+di][v+dj] = v2;
         }
@@ -149,7 +149,7 @@ void Render(u64_t tick) {
   last_outer_render_tick = tick;
   render_cnt++;
   lcdview->paint(renderer, true, lcd_on && !console_on);
-  SDL_UpdateTexture(lcd_texture, &source, lcd_effect_buffer, SCREEN_WIDTH * total_size * 4);
+  SDL_UpdateTexture(lcd_texture, &source, lcd_effect_buffer, SCREEN_WIDTH * cell_size * 4);
 
   static int last_out_w = -1, last_out_h = -1;
   int out_w = 0, out_h = 0;
@@ -163,11 +163,11 @@ void Render(u64_t tick) {
   }
 
     static SDL_Rect destination =
-    { LEFT_GAP*total_size + LEFT_GAP_EXTRA + LCD_BORDER, LCD_BORDER, SCREEN_WIDTH*total_size, SCREEN_HEIGHT*total_size };
+    { LEFT_GAP*cell_size + LEFT_GAP_EXTRA + LCD_BORDER, LCD_BORDER, SCREEN_WIDTH*cell_size, SCREEN_HEIGHT*cell_size };
 
-  static SDL_Rect source2 = { 1*total_size, 0, (SCREEN_WIDTH-1)*total_size, SCREEN_HEIGHT*total_size };
+  static SDL_Rect source2 = { 1*cell_size, 0, (SCREEN_WIDTH-1)*cell_size, SCREEN_HEIGHT*cell_size };
   static SDL_Rect destination2 =
-    { LEFT_GAP*total_size + LEFT_GAP_EXTRA + LCD_BORDER, LCD_BORDER, (SCREEN_WIDTH -1)*total_size, SCREEN_HEIGHT*total_size };
+    { LEFT_GAP*cell_size + LEFT_GAP_EXTRA + LCD_BORDER, LCD_BORDER, (SCREEN_WIDTH -1)*cell_size, SCREEN_HEIGHT*cell_size };
   if(console_on) SDL_RenderCopy(renderer, lcd_texture, &source, &destination);
   else SDL_RenderCopy(renderer, lcd_texture, &source2, &destination2);
 

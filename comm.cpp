@@ -128,7 +128,7 @@ int32_t RIGHT_GAP_EXTRA=0;
 int pixel_size=4;
 int gap_size=1;
 int lcd_scale=1;
-int total_size;
+int cell_size;
 int logical_w;
 int logical_h;
 
@@ -209,9 +209,9 @@ void init_parameters(){
     display related
     ===================
     */
-    total_size=pixel_size+gap_size;
-    logical_w = (SCREEN_WIDTH + LEFT_GAP + RIGHT_GAP - 1) * total_size + LEFT_GAP_EXTRA + RIGHT_GAP_EXTRA + LCD_BORDER * 2;
-    logical_h = SCREEN_HEIGHT * total_size + LCD_BORDER * 2;
+    cell_size=pixel_size+gap_size;
+    logical_w = (SCREEN_WIDTH + LEFT_GAP + RIGHT_GAP - 1) * cell_size + LEFT_GAP_EXTRA + RIGHT_GAP_EXTRA + LCD_BORDER * 2;
+    logical_h = SCREEN_HEIGHT * cell_size + LCD_BORDER * 2;
 
 }
 

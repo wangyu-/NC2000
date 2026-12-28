@@ -194,7 +194,7 @@ const int32_t LCD_BORDER=1;
 extern int pixel_size;
 extern int gap_size;
 extern int lcd_scale;
-extern int total_size;
+extern int cell_size;
 extern int logical_w;
 extern int logical_h;
 
