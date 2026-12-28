@@ -79,14 +79,6 @@ void Render(u64_t tick) {
   
   static SDL_Rect source = { 0, 0, SCREEN_WIDTH*total_size, SCREEN_HEIGHT*total_size };
   bool do_SDL_refresh = (tick/LCD_OUTER_REFRESH_INTERVAL != last_outer_render_tick/LCD_OUTER_REFRESH_INTERVAL);
-
-  if(do_SDL_refresh){
-    last_outer_render_tick= tick;
-    render_cnt++;
-    //if(render_cnt%100==0) printf("Render %d times\n",cnt);
-    lcdview->paint(renderer, true, lcd_on&&!console_on);
-    //SDL_RenderClear(renderer);
-  }
   
   static const unsigned char colors[4]={245,180,105,0};
   static const unsigned char shadows[4]={255,
@@ -193,6 +185,9 @@ void Render(u64_t tick) {
     }
   }
   if(!do_SDL_refresh) return;
+  last_outer_render_tick = tick;
+  render_cnt++;
+  lcdview->paint(renderer, true, lcd_on && !console_on);
   SDL_UpdateTexture(lcd_texture, &source, lcd_effect_buffer, SCREEN_WIDTH * total_size * 4);
 
   static int last_out_w = -1, last_out_h = -1;

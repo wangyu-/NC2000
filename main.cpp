@@ -80,7 +80,6 @@ void init_resource() {
     exit(-1);
   }
   SDL_SetTextureBlendMode(lcd_texture, SDL_BLENDMODE_NONE);
-  SDL_SetTextureScaleMode(lcd_texture, SDL_ScaleModeLinear);
 
   string json_path = resolve_resource_path("resource/lcdstripe_slice_" + lcdstripe_suffix + ".json");
   string bmp_path = resolve_resource_path("resource/lcdstripe_" + lcdstripe_suffix + ".bmp");
