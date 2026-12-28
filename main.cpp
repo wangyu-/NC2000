@@ -114,6 +114,7 @@ void main_loop() {
   u64_t expected_tick = 0;
 
   u64_t last_key_pressed_tick = start_tick;
+  u64_t last_poll_tick = start_tick;
 
 
   i64_t last_time_rtc=0;
@@ -154,8 +155,11 @@ void main_loop() {
 
     SDL_Event event;
     bool key_pressed= false;
+    u64_t poll_tick = SDL_GetTicks64();
+    bool do_poll = (poll_tick - last_poll_tick >= 2);
+    if (do_poll) last_poll_tick = poll_tick;
     
-    while (SDL_PollEvent(&event)) {
+    while (do_poll && SDL_PollEvent(&event)) {
       if ( event.type == SDL_QUIT ) {
         loop = false;
       } else if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) {
