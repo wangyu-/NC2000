@@ -196,6 +196,19 @@ void Render(u64_t tick) {
   if(!do_SDL_refresh) return;
   SDL_UpdateTexture(lcd_texture, &source, lcd_effect_buffer, SCREEN_WIDTH * total_size * 4);
 
+  static int last_out_w = -1, last_out_h = -1;
+  int out_w = 0, out_h = 0;
+  SDL_GetRendererOutputSize(renderer, &out_w, &out_h);
+  if (out_w != last_out_w || out_h != last_out_h) {
+    last_out_w = out_w;
+    last_out_h = out_h;
+    int base_w = (SCREEN_WIDTH + LEFT_GAP + RIGHT_GAP - 1) * total_size + LEFT_GAP_EXTRA + RIGHT_GAP_EXTRA;
+    int base_h = SCREEN_HEIGHT * total_size;
+    bool int_scale = out_w > 0 && out_h > 0 &&
+      (((int64_t)out_w * base_h <= (int64_t)out_h * base_w) ? (out_w % base_w == 0) : (out_h % base_h == 0));
+    SDL_SetTextureScaleMode(lcd_texture, int_scale ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+  }
+
     static SDL_Rect destination =
     { LEFT_GAP* lcd_scale *total_size + LEFT_GAP_EXTRA*lcd_scale, 0, SCREEN_WIDTH* lcd_scale *total_size, SCREEN_HEIGHT * lcd_scale *total_size };
 
