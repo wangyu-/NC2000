@@ -539,6 +539,13 @@ void process_args(int argc, char *argv[])
 			lcdstripe_suffix = "w1313";
 		}
 	}
+	if(lcdstripe_suffix == "w938"){
+		LEFT_GAP_EXTRA = 2;
+		RIGHT_GAP_EXTRA = 1;
+	}else if(lcdstripe_suffix == "w1313"){
+		LEFT_GAP_EXTRA = 1;
+		RIGHT_GAP_EXTRA = 3;
+	}
 
 	if(!uart_dev_name.empty()){
 		open_serial_port((char*)uart_dev_name.c_str());

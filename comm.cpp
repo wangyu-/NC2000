@@ -122,6 +122,9 @@ string rom_path;
 display related
 ===================
 */
+int32_t LEFT_GAP_EXTRA=0; //unit pixel
+int32_t RIGHT_GAP_EXTRA=0;
+
 int pixel_size=4;
 int gap_size=1;
 int lcd_scale=1;

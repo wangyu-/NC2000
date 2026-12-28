@@ -187,8 +187,8 @@ const int32_t SCREEN_HEIGHT=80;
 const int32_t LEFT_GAP=21;
 const int32_t RIGHT_GAP=7;
 
-const int32_t LEFT_GAP_EXTRA=0; //unit pixel
-const int32_t RIGHT_GAP_EXTRA=0;
+extern int32_t LEFT_GAP_EXTRA; //unit pixel
+extern int32_t RIGHT_GAP_EXTRA;
 
 extern int pixel_size;
 extern int gap_size;
