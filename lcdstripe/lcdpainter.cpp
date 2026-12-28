@@ -202,7 +202,7 @@ void MyLCDView::initLCDStripe(const char* jsonpath)
     fLCDEmpty = getCoordInfoWithKey(json, "lcdoverlap").texture;
     TStripeMiscInfo gap = getStripeMiscInfo(json);
 
-    // ×óÉÏ½ÇÊıÂë¹Ü
+    // å·¦ä¸Šè§’æ•°ç ç®¡
     fLCDStripes[0]  = getCoordInfoWithKey(json, "lcd_seven_vert3"); //F
     fLCDStripes[1]  = getCoordInfoWithKey(json, "lcd_seven_honz1"); // A
     fLCDStripes[2]  = getCoordInfoWithKey(json, "lcd_seven_vert1"); //B
@@ -211,7 +211,7 @@ void MyLCDView::initLCDStripe(const char* jsonpath)
     fLCDStripes[34] = getCoordInfoWithKey(json, "lcd_seven_honz3"); // D
     fLCDStripes[35] = getCoordInfoWithKey(json, "lcd_seven_vert4"); //E
     int sevenstep = gap.gap.sevenseg;
-    // µÚ¶şÁĞ×ø±êÆ½ÒÆ
+    // ç¬¬äºŒåˆ—åæ ‡å¹³ç§»
     COPYMOVESSD(5, 0, sevenstep);
     COPYMOVESSD(6, 1, sevenstep);
     COPYMOVESSD(7, 2, sevenstep);
@@ -219,7 +219,7 @@ void MyLCDView::initLCDStripe(const char* jsonpath)
     COPYMOVESSD(29, 33, sevenstep);
     COPYMOVESSD(30, 34, sevenstep);
     COPYMOVESSD(31, 35, sevenstep);
-    // µÚÈıÁĞ
+    // ç¬¬ä¸‰åˆ—
     COPYMOVESSD(10, 5, sevenstep);
     COPYMOVESSD(11, 6, sevenstep);
     COPYMOVESSD(13, 7, sevenstep);
@@ -227,7 +227,7 @@ void MyLCDView::initLCDStripe(const char* jsonpath)
     COPYMOVESSD(24, 29, sevenstep);
     COPYMOVESSD(25, 30, sevenstep);
     COPYMOVESSD(26, 31, sevenstep);
-    // µÚËÄÁĞ
+    // ç¬¬å››åˆ—
     COPYMOVESSD(15, 10, sevenstep);
     COPYMOVESSD(16, 11, sevenstep);
     COPYMOVESSD(17, 13, sevenstep);
@@ -329,13 +329,13 @@ void MyLCDView::initLCDStripe(const char* jsonpath)
 static int nc3000_remap(int y){
         switch(y){
             /* right side 1st-7th, compatible with nc2000*/
-            case 4:  //Í¬·´Òå
+            case 4:  //åŒåä¹‰
             case 12:
-            case 20: //Ïà¹Ø×Ö
+            case 20: //ç›¸å…³å­—
             case 28:
-            case 36: //±æÎö
+            case 36: //è¾¨æ
             case 44:
-            case 52: //Àı¾ä
+            case 52: //ä¾‹å¥
                 return y;
             
             /* right side 8th-10th */
@@ -367,14 +367,14 @@ static int nc3000_remap(int y){
                 return 42;
 
             /*left middle icons*/
-            case 37: //pronunciation, ·¢Òô¿ÉÓÃ±êÖ¾
+            case 37: //pronunciation, å‘éŸ³å¯ç”¨æ ‡å¿—
                 return 50;
-            case 43: //alarm, ÄÖÁå¿ªÆô±êÖ¾
+            case 43: //alarm, é—¹é“ƒå¼€å¯æ ‡å¿—
                 return 47;
-            case 54: //ÕûµãÁåÉù¿ªÆô£¨µ«ÊÇnc3000¹Ù·½¹Ì¼şÃ²ËÆÍüÁËÊµÏÖËü£©
+            case 54: //æ•´ç‚¹é“ƒå£°å¼€å¯ï¼ˆä½†æ˜¯nc3000å®˜æ–¹å›ºä»¶è²Œä¼¼å¿˜äº†å®ç°å®ƒï¼‰
                 return 51;
 
-            /*battery, nc2000Ãæ°åÉÏÃ»ÓĞ¶ÔÓ¦Í¼±ê*/
+            /*battery, nc2000é¢æ¿ä¸Šæ²¡æœ‰å¯¹åº”å›¾æ ‡*/
             case 57: return -1;   //battery shell
             case 58: return -1;   //battery bar1
             case 60: return -1;   //battery bar3
