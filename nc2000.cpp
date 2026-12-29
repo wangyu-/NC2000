@@ -168,6 +168,7 @@ bool CopyLcdBuffer(uint8_t* buffer){
 	}
 
 	int real_len = lcd_end_open - lcd_start;
+	assert(real_len >= 0);
 	if (real_len < buffer_size) {
 		memset(buffer, 0, buffer_size - real_len);
 	}
