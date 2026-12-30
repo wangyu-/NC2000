@@ -80,77 +80,116 @@ uart host dev handle
 */
 #if defined (ENABLE_SERIAL_PORT)
 #include <libserialport.h>
+#include <algorithm>
+#include <chrono>
+#include <thread>
+
+namespace {
+// The passthrough UART uses wall-clock pacing, independently
+// of CPU speed. The caller supplies monotonic time, including in tests.
+struct UartTx {
+    using Clock = std::chrono::steady_clock;
+    using Time = Clock::time_point;
+    static constexpr uint8_t READY = 0x20, EMPTY = 0x40;
+
+    uint8_t status(Time now) const {
+        if (now < ready_at) return 0;
+        if (now < empty_at) return READY;
+        return READY | EMPTY;
+    }
+
+    // An empty driver queue doesn't guarantee an idle wire. In loopback
+    // tests, reconfiguring immediately could corrupt the last characters.
+    // This empirical allowance affects only line reconfiguration, never LSR.
+    Time reconfigure_at() const {
+        constexpr int guard_chars = 3;
+        return empty_at + guard_chars * (empty_at - ready_at);
+    }
+
+    void write(Time now, int baud, int bits) {
+        // THR is free as soon as the shifter takes this character.
+        ready_at = empty_at > now ? empty_at : now;
+        const auto frame = std::chrono::nanoseconds((bits * 1000000000LL + baud - 1) / baud);
+        empty_at = ready_at + std::chrono::duration_cast<Clock::duration>(frame);
+    }
+
+private:
+    Time ready_at{}, empty_at{};
+};
+} // namespace
+
+static sp_port *uart_port = nullptr;
+
 static int check(enum sp_return result)
 {
-    char *error_message;
-    switch (result) {
-    case SP_ERR_ARG:
-        printf("libserialport Error: Invalid argument.\n");
-        exit(-1);
-    case SP_ERR_FAIL:
-        error_message = sp_last_error_message();
-        printf("libserialport Error: Failed: %s\n", error_message);
-        sp_free_error_message(error_message);
-        exit(-1);
-    case SP_ERR_SUPP:
-        printf("libserialport Error: Not supported.\n");
-        exit(-1);
-    case SP_ERR_MEM:
-        printf("libserialport Error: Couldn't allocate memory.\n");
-        exit(-1);
-    case SP_OK:
-    default:
-        return result;
+    if(result >= SP_OK) return result;
+    if(result == SP_ERR_FAIL){
+        char *message = sp_last_error_message();
+        fprintf(stderr, "libserialport: %s\n", message ? message : "I/O error");
+        if(message) sp_free_error_message(message);
+    }else{
+        fprintf(stderr, "libserialport: %s (%d)\n",
+                result == SP_ERR_ARG ? "Invalid argument" :
+                result == SP_ERR_SUPP ? "Not supported" : "Library error", int(result));
     }
+    // Fail startup for an invalid port. A later disconnect should only stop UART.
+    if(!uart_port) exit(EXIT_FAILURE);
+    sp_close(uart_port);
+    sp_free_port(uart_port);
+    uart_port = nullptr;
+    fprintf(stderr, "UART passthrough disabled.\n");
+    return result;
 }
-struct sp_port *uart_port=nullptr;
 int current_baudrate = 115200;
 int current_wordlen = 8;
 enum sp_parity current_parity = SP_PARITY_NONE;
 int current_stopbits = 1;
+static UartTx tx;
+static int tx_baudrate = 115200;
 
 void open_serial_port(char *port_name){
+    sp_port *port = nullptr;
     printf("Looking for port %s.\n", port_name);
-    check(sp_get_port_by_name(port_name, &uart_port));
+    check(sp_get_port_by_name(port_name, &port));
 
     printf("Opening port.\n");
-    check(sp_open(uart_port, SP_MODE_READ_WRITE));
+    check(sp_open(port, SP_MODE_READ_WRITE));
 
-    //my_baudrate=9600;
     if(baudrate_override) current_baudrate = baudrate_override;
+    tx = {};
+    tx_baudrate = current_baudrate;
     printf("Setting port to %d 8N1, no flow control.\n", current_baudrate);
-    check(sp_set_baudrate(uart_port, current_baudrate));
-    check(sp_set_bits(uart_port, current_wordlen));
-    check(sp_set_parity(uart_port, current_parity));
-    check(sp_set_stopbits(uart_port, current_stopbits));
-    check(sp_set_flowcontrol(uart_port, SP_FLOWCONTROL_NONE));
+    check(sp_set_baudrate(port, current_baudrate));
+    check(sp_set_bits(port, current_wordlen));
+    check(sp_set_parity(port, current_parity));
+    check(sp_set_stopbits(port, current_stopbits));
+    check(sp_set_flowcontrol(port, SP_FLOWCONTROL_NONE));
+    uart_port = port;
 }
-bool is_write_ready() {
-    if(!uart_port) return false;
-    int waiting = check(sp_output_waiting(uart_port));
-    if (waiting < 0) {
-        printf("oops in is_write_ready(), waiting=%d\n", waiting);
-        return false;
-    }
-    return (waiting == 0); 
+static uint8_t tx_status() {
+    if(!uart_port) return 0;
+    if(!uart_advance) return check(sp_output_waiting(uart_port)) == 0 ? 0x60 : 0;
+
+    // The driver can hold back transmission, but an empty queue cannot
+    // prove that the USB adapter has finished shifting the last byte.
+    const uint8_t status = tx.status(UartTx::Clock::now());
+    if(!status) return 0;
+    const int queued = check(sp_output_waiting(uart_port));
+    if(queued < 0 || queued >= 2) return 0;
+    return queued ? status & UartTx::READY : status;
 }
 
 bool is_read_ready() {
     if(!uart_port) return false;
-    int bytes_waiting = check(sp_input_waiting(uart_port));
-    if (bytes_waiting < 0) {
-        printf("oops in is_read_ready(), bytes_waiting=%d\n", bytes_waiting);
-        return false;
-    }
-    return bytes_waiting>0;
+    return check(sp_input_waiting(uart_port)) > 0;
 }
 void write_one_byte(uint8_t byte) {
     if(!uart_port) return ;
-    if(!is_write_ready()){
+    if(!(tx_status() & UartTx::READY)){
         if(uart_log_level>=1) printf("uart write but not ready\n");
         return ;
     }
-    //on some windows, timeout 1ms or sp_nonblocking_write doesn't work, even if is_write_ready() is true.
+    //on some windows, timeout 1ms or sp_nonblocking_write doesn't work, even if TxRDY is set.
     //here use larger value for compatibility
     unsigned int timeout_ms = uart_timeout_ms;
     if(uart_log_level>=2) printf("write one byte %02x , write pedning=%d\n",byte, sp_output_waiting(uart_port));
@@ -158,6 +197,10 @@ void write_one_byte(uint8_t byte) {
     if(result!=1){
         printf("oops in write_one_byte(), result=%d\n", result);
         return;
+    }
+    if(uart_advance){
+        const int bits = 1 + current_wordlen + (current_parity != SP_PARITY_NONE) + current_stopbits;
+        tx.write(UartTx::Clock::now(), tx_baudrate, bits);
     }
 }
 
@@ -180,20 +223,17 @@ uint8_t read_one_byte() {
 
 void clear_read_buffer(const char *hint){
     if(!uart_port) return ;
-    int cnt=0;
-    while(is_read_ready()){
-        cnt++;
-        unsigned char buf[2];
-        unsigned int timeout_ms=uart_timeout_ms;
-        int result = check(sp_blocking_read(uart_port, buf, 1, timeout_ms));
-        if(result!=1){
-            printf("oops in clear_read_buffer(), result=%d\n", result);
-            return;
-        }
+    // Discard only the initial backlog, even if the peer keeps transmitting.
+    const int pending = check(sp_input_waiting(uart_port));
+    int cleared = 0;
+    unsigned char buf[256];
+    while(cleared < pending){
+        const int n = check(sp_nonblocking_read(uart_port, buf, (std::min)(pending - cleared, int(sizeof(buf)))));
+        if(n <= 0) break;
+        cleared += n;
     }
-    if(cnt>0){
-        if(uart_log_level>=2) printf("uart clear read buffer, cleared %d bytes hint=%s\n",cnt,hint);
-    }
+    if(cleared && uart_log_level>=2)
+        printf("uart clear read buffer, cleared %d bytes hint=%s\n",cleared,hint);
 }
 
 void handle_uart_parameter_change(){
@@ -232,23 +272,8 @@ void handle_uart_parameter_change(){
             translated_baudrate= 460800;
         }
     }
-    if(translated_baudrate != current_baudrate && !baudrate_override){
-        if(uart_log_level>=1) printf("changing baudrate to %d\n",translated_baudrate);
-        check(sp_set_baudrate(uart_port, translated_baudrate));
-        current_baudrate=translated_baudrate;
-    }
-    int wordlen= (nc2k_states.LCR &0x01) ?8:7;
-    if(wordlen != current_wordlen){
-        if(uart_log_level>=1) printf("changing wordlen to %d\n", wordlen);
-        check(sp_set_bits(uart_port, wordlen));
-        current_wordlen=wordlen;
-    }
-    int stopbits= (nc2k_states.LCR &0x02) ?2:1;
-    if(stopbits != current_stopbits){
-        if(uart_log_level>=1) printf("changing stopbits to %d\n", stopbits);
-        check(sp_set_stopbits(uart_port, stopbits));
-        current_stopbits=stopbits;
-    }
+    const int wordlen = (nc2k_states.LCR & 0x01) ? 8 : 7;
+    const int stopbits = (nc2k_states.LCR & 0x02) ? 2 : 1;
     enum sp_parity parity = SP_PARITY_NONE;
     int paritybits= (nc2k_states.LCR >>2) &0x7;
     if(paritybits == 0) parity=SP_PARITY_NONE;
@@ -260,9 +285,38 @@ void handle_uart_parameter_change(){
         if(uart_log_level>=1) printf("unsupported parity setting %d, set to none\n",paritybits);
         parity=SP_PARITY_NONE;
     }
+    const int physical_baudrate = baudrate_override ? baudrate_override : translated_baudrate;
+    // Pace at the guest rate, capped by the actual link when overridden.
+    tx_baudrate = (std::min)(translated_baudrate, physical_baudrate);
+    if(physical_baudrate == current_baudrate && wordlen == current_wordlen &&
+       stopbits == current_stopbits && parity == current_parity) return;
+
+    // Protect the old frame before changing any physical line parameter.
+    const auto deadline = tx.reconfigure_at();
+    if(deadline != UartTx::Time{}){
+        const auto drained = sp_drain(uart_port);
+        if(drained != SP_ERR_SUPP && check(drained) < 0) return;
+        std::this_thread::sleep_until(deadline);
+        tx = {};
+    }
+    if(physical_baudrate != current_baudrate){
+        if(uart_log_level>=1) printf("changing baudrate to %d\n",physical_baudrate);
+        if(check(sp_set_baudrate(uart_port, physical_baudrate)) < 0) return;
+        current_baudrate=physical_baudrate;
+    }
+    if(wordlen != current_wordlen){
+        if(uart_log_level>=1) printf("changing wordlen to %d\n", wordlen);
+        if(check(sp_set_bits(uart_port, wordlen)) < 0) return;
+        current_wordlen=wordlen;
+    }
+    if(stopbits != current_stopbits){
+        if(uart_log_level>=1) printf("changing stopbits to %d\n", stopbits);
+        if(check(sp_set_stopbits(uart_port, stopbits)) < 0) return;
+        current_stopbits=stopbits;
+    }
     if(parity != current_parity){
         if(uart_log_level>=1) printf("changing parity to %d\n", parity);
-        check(sp_set_parity(uart_port, parity));
+        if(check(sp_set_parity(uart_port, parity)) < 0) return;
         current_parity=parity;
     }
 }
@@ -270,7 +324,7 @@ void handle_uart_parameter_change(){
 void open_serial_port(char *port_name){
     printf("WARN: open_serial_port() is called but it is disabled at compile time\n");
 }
-bool is_write_ready() {return false;}
+static uint8_t tx_status() {return 0;}
 bool is_read_ready() {return false;}
 void write_one_byte(uint8_t byte) {return;}
 uint8_t read_one_byte() {return 0xff;}
@@ -364,8 +418,7 @@ uint8_t read_3b_inner(){
         //and #10011110b
         //bne wait_empty_err
 
-        uint8_t ret=0;
-        if(is_write_ready()) ret|=0x60;
+        uint8_t ret=tx_status();
         if(nc2k_states.TMR&0x20 /*&& IVR&0x04*/){ //uart enabled
             if(is_read_ready()) ret|=0x01;
         }
@@ -456,14 +509,10 @@ void write_3c(uint8_t value){
         if((TMR^value)&0x20){
             if(uart_log_level>=1) printf("uart enable/disable change\n");
             clear_read_buffer("uart enable/disable change");
+        }else if(!(value & 0x20)){
+            clear_read_buffer("uart disable");
         }
         TMR=value;
-        if(value &0x20){
-            //UART enable
-        }else{
-            clear_read_buffer("uart disable");
-            //UART disable
-        }
     } else if(bk==3){
         //save output value for read back
         P05=value&GPC;
